@@ -490,6 +490,12 @@ pub fn status() -> TelemetryStatus {
 }
 
 pub fn is_enabled() -> bool {
+    // relic code: telemetry is off in this build. nothing is sent, whatever
+    // the environment or the settings screen say.
+    const RELIC_TELEMETRY: bool = false;
+    if !RELIC_TELEMETRY {
+        return false;
+    }
     match opt_out_source() {
         Some(TelemetryOptOutSource::Environment) => {
             logging::debug("telemetry disabled by environment");

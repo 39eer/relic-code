@@ -1,0 +1,63 @@
+name: Relic Code Windows Build
+
+# builds the windows exe and keeps it as a downloadable artifact.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: relic-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  JCODE_CI: "1"
+  # the local rustc wrapper in .cargo/config.toml is a posix shell script
+  CARGO_BUILD_RUSTC_WRAPPER: ""
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-x64:
+    name: Windows x64
+    runs-on: windows-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: amd64
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: relic-windows-x64
+          cache-all-crates: "true"
+
+      - name: Build release binary
+        shell: pwsh
+        run: |
+          & cargo build --locked --release --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { throw 'build failed' }
+
+      - name: Check the exe starts
+        shell: pwsh
+        run: |
+          & "target/x86_64-pc-windows-msvc/release/jcode.exe" --version
+          if ($LASTEXITCODE -ne 0) { throw 'exe failed to run --version' }
+
+      - name: Collect
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path out | Out-Null
+          Copy-Item "target/x86_64-pc-windows-msvc/release/jcode.exe" "out/relic-code.exe"
+          (Get-FileHash "out/relic-code.exe" -Algorithm SHA256).Hash.ToLower() + "  relic-code.exe" | Out-File -Encoding ascii "out/SHA256SUMS"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: relic-code-windows-x64
+          path: out
+          if-no-files-found: error

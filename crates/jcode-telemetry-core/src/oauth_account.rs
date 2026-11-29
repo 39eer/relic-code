@@ -200,7 +200,8 @@ struct Http(reqwest::blocking::Client);
 impl Transport for Http {
     fn check(&self, id: &str, c: &Candidate) -> Option<Check> {
         // Unit tests cannot accidentally contact the real telemetry service.
-        if cfg!(test) {
+        // relic code: neither can a build with telemetry off.
+        if cfg!(test) || !super::is_enabled() {
             return None;
         }
         let response = (|| {
