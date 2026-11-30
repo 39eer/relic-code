@@ -465,6 +465,35 @@ fn fuzzy_match_positions(pattern: &str, text: &str) -> Vec<usize> {
 
 /// Compact, borderless model choices for the command-suggestion surface.
 /// Uses the existing picker state so filtering, routes and hotkeys are unchanged.
+/// relic: the line that shows the tab in view and the reasoning levels of the
+/// highlighted model
+fn relic_bar_line(bar: &crate::tui::relic_models::Bar) -> Line<'static> {
+    let on = Style::default().fg(accent_color()).bold();
+    let off = Style::default().fg(dim_color());
+    let mut spans: Vec<Span<'static>> = Vec::new();
+    if bar.older_count > 0 {
+        spans.push(Span::styled(" models", if bar.older { off } else { on }));
+        spans.push(Span::styled(" │ ", off));
+        spans.push(Span::styled(
+            format!("older {}", bar.older_count),
+            if bar.older { on } else { off },
+        ));
+        spans.push(Span::styled("   ", off));
+    }
+    if !bar.levels.is_empty() {
+        spans.push(Span::styled(" level", off));
+        for (index, level) in bar.levels.iter().enumerate() {
+            let label = crate::tui::relic_models::level_label(level);
+            if bar.level == Some(index) {
+                spans.push(Span::styled(format!(" ‹{label}›"), on));
+            } else {
+                spans.push(Span::styled(format!("  {label} "), off));
+            }
+        }
+    }
+    Line::from(spans)
+}
+
 pub(super) fn model_suggestion_lines(
     picker: &crate::tui::InlineInteractiveState,
     available_rows: usize,
@@ -487,8 +516,12 @@ pub(super) fn model_suggestion_lines(
     let hint = model_picker_top_hint(picker);
     let hint_rows = usize::from(available_rows > 1);
     let notice_rows = usize::from(notice.is_some() && available_rows > hint_rows + 1);
+    // relic: one more line for the tabs and the levels, when there is room
+    let relic_bar = crate::tui::relic_models::bar(picker)
+        .filter(|_| available_rows > hint_rows + notice_rows + 1);
+    let bar_rows = usize::from(relic_bar.is_some());
     let visible = crate::tui::app::COMMAND_SUGGESTION_VISIBLE_LIMIT
-        .min(available_rows - hint_rows - notice_rows)
+        .min(available_rows - hint_rows - notice_rows - bar_rows)
         .min(picker.filtered.len());
     let start = selected.saturating_sub(visible - 1);
     // Measure the visible rows, not the whole catalog: offscreen long names
@@ -580,6 +613,9 @@ pub(super) fn model_suggestion_lines(
     }
     if notice_rows > 0 {
         lines.push(Line::from(Span::styled(notice.unwrap().0, dim)));
+    }
+    if let Some(bar) = relic_bar.as_ref() {
+        lines.push(relic_bar_line(bar));
     }
     if hint_rows > 0 {
         let filter = if !picker.preview && !picker.filter.is_empty() {
@@ -836,36 +872,9 @@ pub(super) fn draw_inline_interactive(frame: &mut Frame, app: &dyn TuiState, are
     }
 
     // relic: the tab in view and the selected model's reasoning levels
-    let relic_bar = if is_preview {
-        None
-    } else {
-        crate::tui::relic_models::bar(picker)
-    };
+    let relic_bar = crate::tui::relic_models::bar(picker);
     if let Some(bar) = relic_bar.as_ref() {
-        let on = Style::default().fg(accent_color()).bold();
-        let off = Style::default().fg(dim_color());
-        let mut bar_spans: Vec<Span> = Vec::new();
-        if bar.older_count > 0 {
-            bar_spans.push(Span::styled(" models", if bar.older { off } else { on }));
-            bar_spans.push(Span::styled(" │ ", off));
-            bar_spans.push(Span::styled(
-                format!("older {}", bar.older_count),
-                if bar.older { on } else { off },
-            ));
-            bar_spans.push(Span::styled("   ", off));
-        }
-        if !bar.levels.is_empty() {
-            bar_spans.push(Span::styled(" level", off));
-            for (index, level) in bar.levels.iter().enumerate() {
-                let label = crate::tui::relic_models::level_label(level);
-                if bar.level == Some(index) {
-                    bar_spans.push(Span::styled(format!(" ‹{label}›"), on));
-                } else {
-                    bar_spans.push(Span::styled(format!("  {label} "), off));
-                }
-            }
-        }
-        lines.push(Line::from(bar_spans));
+        lines.push(relic_bar_line(bar));
     }
 
     if picker.filtered.is_empty() {

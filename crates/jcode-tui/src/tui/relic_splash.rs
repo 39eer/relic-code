@@ -104,7 +104,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_picture_is_rows_of_digits_under_two_header_lines() {
+    fn relic_a_picture_is_rows_of_digits_under_two_header_lines() {
         let splash = parse("relic-splash 1\nst jerome\n0123\n3210\n").expect("parses");
         assert_eq!(splash.width, 4);
         assert_eq!(splash.rows, vec![vec![0, 1, 2, 3], vec![3, 2, 1, 0]]);

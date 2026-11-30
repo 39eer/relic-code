@@ -2289,6 +2289,22 @@ impl App {
         if !is_preview {
             return Ok(false);
         }
+        // relic: on the model list left/right change the level of the
+        // highlighted model and Tab switches to the older models, also while
+        // /model is still being typed
+        if modifiers.is_empty()
+            && let Some(picker) = self.inline_interactive_state.as_mut()
+        {
+            let used = match code {
+                KeyCode::Right => crate::tui::relic_models::step_level(picker, 1),
+                KeyCode::Left => crate::tui::relic_models::step_level(picker, -1),
+                KeyCode::Tab => crate::tui::relic_models::toggle_tab(picker),
+                _ => false,
+            };
+            if used {
+                return Ok(true);
+            }
+        }
         match code {
             KeyCode::Down => {
                 if let Some(picker) = self.inline_interactive_state.as_mut() {

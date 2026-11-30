@@ -86,6 +86,16 @@ pub(crate) fn family_version(model: &str) -> (String, Vec<u32>) {
     (format!("{}{}", family.join("-"), tag), version)
 }
 
+/// A model served by an openai-compatible profile: a local server, or a host
+/// the user added by hand. What is there was put there on purpose, so none of
+/// it is called older.
+fn is_own_server(api_method: &str) -> bool {
+    matches!(
+        crate::provider::ModelRouteApiMethod::parse(api_method),
+        crate::provider::ModelRouteApiMethod::OpenAiCompatible { .. }
+    )
+}
+
 /// Flag every model row that a newer usable version of the same family
 /// replaces, so the "older" tab takes it. A newer version that cannot be used
 /// (no login for it) does not push the usable one out.
@@ -94,6 +104,12 @@ pub(crate) fn mark_superseded(entries: &mut [PickerEntry]) {
         .iter()
         .map(|entry| {
             if !matches!(entry.action, PickerAction::Model) {
+                return None;
+            }
+            if entry
+                .active_option()
+                .is_some_and(|route| is_own_server(&route.api_method))
+            {
                 return None;
             }
             let (family, version) = family_version(base_name(entry));
@@ -288,9 +304,108 @@ pub(crate) fn bar(picker: &InlineInteractiveState) -> Option<Bar> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tui::PickerOption;
+
+    fn row(name: &str, method: &str, level: Option<&str>, available: bool) -> PickerEntry {
+        PickerEntry {
+            name: match level {
+                Some(level) => format!("{name} ({})", level_label(level)),
+                None => name.to_string(),
+            },
+            options: vec![PickerOption {
+                provider: "test".to_string(),
+                api_method: method.to_string(),
+                available,
+                detail: String::new(),
+                estimated_reference_cost_micros: None,
+            }],
+            action: PickerAction::Model,
+            selected_option: 0,
+            is_current: false,
+            is_default: false,
+            is_favorite: false,
+            recommended: false,
+            recommendation_rank: usize::MAX,
+            usage_score: 0,
+            old: false,
+            created_date: None,
+            effort: level.map(str::to_string),
+        }
+    }
+
+    fn list(entries: Vec<PickerEntry>) -> InlineInteractiveState {
+        InlineInteractiveState {
+            kind: PickerKind::Model,
+            filtered: (0..entries.len()).collect(),
+            entries,
+            selected: 0,
+            column: 0,
+            filter: String::new(),
+            preview: false,
+        }
+    }
 
     #[test]
-    fn family_is_the_name_without_its_version() {
+    fn relic_newer_versions_send_the_old_ones_to_the_older_tab() {
+        let mut entries = vec![
+            row("claude-fable-5", "openrouter", None, true),
+            row("claude-fable-5-1", "openrouter", None, true),
+            row("claude-fable-5-2", "openrouter", None, true),
+            row("claude-opus-5-5", "openrouter", None, true),
+            // a newer one that cannot be used does not push the usable one out
+            row("claude-sonnet-9", "openrouter", None, false),
+            row("claude-sonnet-5-5", "openrouter", None, true),
+            // what runs on the user's own server is never older
+            row("mymodel-1", "openai-compatible", None, true),
+            row("mymodel-2", "openai-compatible", None, true),
+        ];
+        mark_superseded(&mut entries);
+        let old: Vec<bool> = entries.iter().map(|entry| entry.old).collect();
+        assert_eq!(old, [true, true, false, false, false, false, false, false]);
+
+        set_older_tab(false);
+        let mut picker = list(entries);
+        apply_tab(&mut picker);
+        assert_eq!(picker.filtered, [2, 3, 4, 5, 6, 7]);
+        assert_eq!(bar(&picker).map(|bar| (bar.older, bar.older_count)), Some((false, 2)));
+        assert!(toggle_tab(&mut picker));
+        assert_eq!(picker.filtered, [0, 1]);
+        assert!(toggle_tab(&mut picker));
+        assert_eq!(picker.filtered, [2, 3, 4, 5, 6, 7]);
+        // a search is typed: Tab keeps its usual job
+        picker.filter = "fable".to_string();
+        assert!(!toggle_tab(&mut picker));
+        set_older_tab(false);
+    }
+
+    #[test]
+    fn relic_left_and_right_move_the_level_of_a_row() {
+        let model = "anthropic/claude-fable-5.2";
+        let probe = row(model, "openrouter", Some("high"), true);
+        let levels = ladder(&probe);
+        assert!(levels.len() >= 2, "{levels:?}");
+        let mut picker = list(vec![
+            row(model, "openrouter", Some(levels[0]), true),
+            row("plain-model", "openai-compatible", None, true),
+        ]);
+        // already at the first level: the key is used, nothing moves
+        assert!(step_level(&mut picker, -1));
+        assert_eq!(picker.entries[0].effort.as_deref(), Some(levels[0]));
+        assert!(step_level(&mut picker, 1));
+        assert_eq!(picker.entries[0].effort.as_deref(), Some(levels[1]));
+        assert_eq!(base_name(&picker.entries[0]), model);
+        assert_eq!(
+            picker.entries[0].name,
+            format!("{model} ({})", level_label(levels[1]))
+        );
+        assert_eq!(bar(&picker).and_then(|bar| bar.level), Some(1));
+        // a row without levels leaves the key to the caller
+        picker.selected = 1;
+        assert!(!step_level(&mut picker, 1));
+    }
+
+    #[test]
+    fn relic_family_is_the_name_without_its_version() {
         let cases: &[(&str, &str, &[u32])] = &[
             ("claude-fable-5-2", "claude-fable", &[5, 2]),
             ("claude-fable-5", "claude-fable", &[5]),
@@ -310,7 +425,7 @@ mod tests {
     }
 
     #[test]
-    fn a_row_starts_on_the_first_wish_it_can_do() {
+    fn relic_a_row_starts_on_the_first_wish_it_can_do() {
         let levels = ["low", "medium", "high", "xhigh"];
         assert_eq!(pick_level(&levels, &[None, Some("xhigh")]), Some("xhigh"));
         assert_eq!(pick_level(&levels, &[Some("max"), None]), Some("high"));

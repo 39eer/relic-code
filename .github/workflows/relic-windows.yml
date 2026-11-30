@@ -3,6 +3,11 @@ name: Relic Code Windows Build
 # builds the windows exe and keeps it as a downloadable artifact.
 on:
   workflow_dispatch:
+    inputs:
+      tests:
+        description: "also run the jcode-tui tests whose names contain this (blank: build only)"
+        required: false
+        default: ""
 
 concurrency:
   group: relic-windows-${{ github.ref }}
@@ -61,3 +66,30 @@ jobs:
           name: relic-code-windows-x64
           path: out
           if-no-files-found: error
+
+  relic-tests:
+    name: Relic tests
+    if: ${{ inputs.tests != '' }}
+    runs-on: windows-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: amd64
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: relic-windows-tests
+          cache-all-crates: "true"
+
+      - name: Run the tests
+        shell: pwsh
+        run: |
+          & cargo test --locked --target x86_64-pc-windows-msvc -p jcode-tui --lib -- "${{ inputs.tests }}"
+          if ($LASTEXITCODE -ne 0) { throw 'tests failed' }
