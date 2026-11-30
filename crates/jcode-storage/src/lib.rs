@@ -250,6 +250,26 @@ pub fn user_home_path(relative: impl AsRef<Path>) -> Result<PathBuf> {
     Ok(home.join(relative))
 }
 
+/// relic: where other programs keep their session transcripts (Claude Code,
+/// Codex). `JCODE_HOME` moves every external path under `$JCODE_HOME/external`,
+/// which also hides those sessions. `RELIC_SESSIONS_HOME` names the real home
+/// folder for transcripts only; logins and plugins stay where `JCODE_HOME`
+/// puts them.
+pub fn external_sessions_path(relative: impl AsRef<Path>) -> Result<PathBuf> {
+    let relative = relative.as_ref();
+    if let Some(home) = std::env::var_os("RELIC_SESSIONS_HOME").filter(|home| !home.is_empty())
+    {
+        if relative.is_absolute() {
+            anyhow::bail!(
+                "external_sessions_path expects a relative path, got {}",
+                relative.display()
+            );
+        }
+        return Ok(PathBuf::from(home).join(relative));
+    }
+    user_home_path(relative)
+}
+
 /// Best-effort startup hardening for local config dirs that may store credentials.
 ///
 /// This intentionally ignores failures so startup does not fail on exotic

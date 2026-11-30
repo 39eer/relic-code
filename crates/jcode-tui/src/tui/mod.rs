@@ -63,6 +63,8 @@ pub mod permissions {
     pub use jcode_tui_permissions::*;
 }
 mod redraw_schedule;
+pub(crate) mod relic_models;
+pub(crate) mod relic_splash;
 #[allow(unused_imports)]
 pub(crate) use redraw_schedule::{
     REDRAW_DEEP_IDLE, REDRAW_DEEP_IDLE_AFTER, REDRAW_IDLE, REDRAW_PASSIVE_LIVENESS,

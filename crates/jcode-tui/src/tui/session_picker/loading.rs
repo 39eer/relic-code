@@ -2273,7 +2273,7 @@ pub(super) fn load_claude_code_external_preview_by_id(session_id: &str) -> Optio
 }
 
 fn load_external_codex_sessions(scan_limit: usize) -> Vec<SessionInfo> {
-    let Ok(root) = crate::storage::user_home_path(".codex/sessions") else {
+    let Ok(root) = crate::storage::external_sessions_path(".codex/sessions") else {
         return Vec::new();
     };
     if !root.exists() {
@@ -2372,7 +2372,7 @@ fn load_codex_session_stub(path: &Path) -> Result<Option<SessionInfo>> {
 }
 
 fn find_codex_session_file(session_id: &str) -> Option<PathBuf> {
-    let root = crate::storage::user_home_path(".codex/sessions").ok()?;
+    let root = crate::storage::external_sessions_path(".codex/sessions").ok()?;
     if !root.exists() {
         return None;
     }

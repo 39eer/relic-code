@@ -125,14 +125,15 @@ fn picker_entry_pretty_name(entry: &crate::tui::PickerEntry) -> String {
     }
     let (base, suffix) = match entry.effort.as_deref() {
         Some(_) => match entry.name.rsplit_once(" (") {
-            Some((base, rest)) => (base, format!(" ({rest}")),
+            // relic: the level sits beside the name as something to change
+            Some((base, rest)) => (base, format!(" ‹{}›", rest.trim_end_matches(')'))),
             None => (entry.name.as_str(), String::new()),
         },
         None => (entry.name.as_str(), String::new()),
     };
     match crate::tui::app::helpers::model_names::pretty_known_model_family(base) {
         Some(pretty) => format!("{pretty}{suffix}"),
-        None => entry.name.clone(),
+        None => format!("{base}{suffix}"),
     }
 }
 
@@ -240,7 +241,7 @@ fn model_picker_top_hint(picker: &crate::tui::InlineInteractiveState) -> Option<
             .any(|entry| matches!(entry.action, crate::tui::PickerAction::Model));
     if is_runtime_model_picker {
         Some(
-            " keys: Ctrl+O set default · Ctrl+N favorite · Shift+Tab switch active model to next favorite",
+            " keys: ←→ level · Tab older models · Ctrl+O set default · Ctrl+N favorite · Shift+Tab next favorite",
         )
     } else {
         None
@@ -834,6 +835,39 @@ pub(super) fn draw_inline_interactive(frame: &mut Frame, app: &dyn TuiState, are
         )));
     }
 
+    // relic: the tab in view and the selected model's reasoning levels
+    let relic_bar = if is_preview {
+        None
+    } else {
+        crate::tui::relic_models::bar(picker)
+    };
+    if let Some(bar) = relic_bar.as_ref() {
+        let on = Style::default().fg(accent_color()).bold();
+        let off = Style::default().fg(dim_color());
+        let mut bar_spans: Vec<Span> = Vec::new();
+        if bar.older_count > 0 {
+            bar_spans.push(Span::styled(" models", if bar.older { off } else { on }));
+            bar_spans.push(Span::styled(" │ ", off));
+            bar_spans.push(Span::styled(
+                format!("older {}", bar.older_count),
+                if bar.older { on } else { off },
+            ));
+            bar_spans.push(Span::styled("   ", off));
+        }
+        if !bar.levels.is_empty() {
+            bar_spans.push(Span::styled(" level", off));
+            for (index, level) in bar.levels.iter().enumerate() {
+                let label = crate::tui::relic_models::level_label(level);
+                if bar.level == Some(index) {
+                    bar_spans.push(Span::styled(format!(" ‹{label}›"), on));
+                } else {
+                    bar_spans.push(Span::styled(format!("  {label} "), off));
+                }
+            }
+        }
+        lines.push(Line::from(bar_spans));
+    }
+
     if picker.filtered.is_empty() {
         lines.push(Line::from(Span::styled(
             "   no matches",
@@ -843,7 +877,9 @@ pub(super) fn draw_inline_interactive(frame: &mut Frame, app: &dyn TuiState, are
         return;
     }
 
-    let list_header_lines = 1 + usize::from(selected_route_notice.is_some());
+    let list_header_lines = 1
+        + usize::from(selected_route_notice.is_some())
+        + usize::from(relic_bar.is_some());
     let list_height = height.saturating_sub(list_header_lines);
     if list_height == 0 {
         frame.render_widget(Paragraph::new(lines), inner);

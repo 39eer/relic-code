@@ -97,6 +97,11 @@ pub const RUNTIME_ENV_VARS: &[&str] = &[
     "JCODE_NO_AUTO_UPDATE",
     // Private mode must follow a session into every window opened for it.
     "RELIC_PRIVATE",
+    // So do the studio's settings for sessions taken over from other
+    // programs and for the start screen.
+    "RELIC_SESSIONS_HOME",
+    "RELIC_IMPORT_KEEP_MODEL",
+    "RELIC_SPLASH",
 ];
 
 /// Terminal/window-manager environment variables that identify *which*

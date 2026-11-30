@@ -895,6 +895,9 @@ fn build_header_lines_with_auth(
     let align = ratatui::layout::Alignment::Left;
     let w = width as usize;
 
+    // relic: the picture the studio hands over for the start screen
+    lines.extend(crate::tui::relic_splash::lines(width));
+
     // Local startup inventory uses saved metadata only. SSH must never present
     // this machine's credentials as the remote server's inventory.
     let (login_heading, auth_lines) = if let Some(host) = crate::tui::ssh_remote_host() {

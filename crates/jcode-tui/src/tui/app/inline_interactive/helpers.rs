@@ -291,6 +291,8 @@ impl App {
                     .collect();
             } else {
                 picker.filtered = (0..picker.entries.len()).collect();
+                // relic: with nothing typed the list shows one tab
+                crate::tui::relic_models::apply_tab(picker);
             }
         } else {
             let query = picker.filter.trim();

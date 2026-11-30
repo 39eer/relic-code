@@ -1074,6 +1074,14 @@ impl App {
         let route_count = cache.route_count;
         let model_count = cache.model_count;
         self.inline_view_state = None;
+        // relic: a list opened afresh starts on the current models
+        if !self
+            .inline_interactive_state
+            .as_ref()
+            .is_some_and(|picker| picker.kind == PickerKind::Model)
+        {
+            crate::tui::relic_models::set_older_tab(false);
+        }
         self.inline_interactive_state = Some(InlineInteractiveState {
             kind: PickerKind::Model,
             filtered: (0..entry_count).collect(),
@@ -1083,6 +1091,9 @@ impl App {
             filter: String::new(),
             preview: false,
         });
+        if let Some(ref mut picker) = self.inline_interactive_state {
+            crate::tui::relic_models::apply_tab(picker);
+        }
         if !preserve_input {
             self.input.clear();
             self.cursor_pos = 0;
@@ -1652,6 +1663,52 @@ impl App {
             }
 
             if !effort_routes.is_empty() {
+                // relic: one row per model and route. It starts on the level in
+                // use, else a favourite, the most picked, the saved default,
+                // then "high"; left/right on the row changes it.
+                let row_levels: Vec<Option<&'static str>> = effort_routes
+                    .iter()
+                    .map(|(route, route_efforts)| {
+                        let in_use = (*name == current_model
+                            && model_picker_route_is_current(
+                                name,
+                                route,
+                                &current_model,
+                                &current_provider,
+                                current_api_method.as_deref(),
+                            ))
+                        .then(|| current_effort.as_deref())
+                        .flatten();
+                        let favorite = route_efforts.iter().copied().find(|level| {
+                            model_picker_is_favorite(&favorites_store, name, route, Some(*level))
+                        });
+                        let most_picked = route_efforts
+                            .iter()
+                            .copied()
+                            .map(|level| {
+                                (
+                                    model_picker_usage_score(
+                                        &usage_store,
+                                        name,
+                                        route,
+                                        Some(level),
+                                    ),
+                                    level,
+                                )
+                            })
+                            .filter(|(score, _)| *score > 0)
+                            .max_by_key(|(score, _)| *score)
+                            .map(|(_, level)| level);
+                        let saved = route_efforts
+                            .iter()
+                            .copied()
+                            .find(|level| is_config_default(name, route, Some(*level)));
+                        crate::tui::relic_models::pick_level(
+                            route_efforts,
+                            &[in_use, favorite, most_picked, saved],
+                        )
+                    })
+                    .collect();
                 for effort in &model_efforts {
                     // Swarm mode is an orchestration rung on the effort
                     // ladder, not a per-model reasoning variant. It must not
@@ -1672,8 +1729,13 @@ impl App {
                     let effort_matches_current =
                         *name == current_model && current_effort.as_deref() == Some(*effort);
                     let or_created = openrouter_created_timestamp(name);
-                    for (route, route_efforts) in &effort_routes {
+                    for (route_index, (route, route_efforts)) in
+                        effort_routes.iter().enumerate()
+                    {
                         if !route_efforts.contains(effort) {
+                            continue;
+                        }
+                        if row_levels[route_index] != Some(*effort) {
                             continue;
                         }
                         let is_this_current = effort_matches_current
@@ -1690,8 +1752,7 @@ impl App {
                             action: PickerAction::Model,
                             selected_option: 0,
                             is_current: is_this_current,
-                            recommended: *effort == "high"
-                                && model_picker_route_is_recommended(name, route),
+                            recommended: model_picker_route_is_recommended(name, route),
                             recommendation_rank: model_picker_recommendation_rank(name),
                             usage_score: model_picker_usage_score(
                                 &usage_store,
@@ -1746,6 +1807,9 @@ impl App {
                 }
             }
         }
+
+        // relic: versions that a newer one replaces go to the "older" tab
+        crate::tui::relic_models::mark_superseded(&mut entries);
 
         // Precompute every sort key once. The comparator used to rebuild an
         // owned (model, provider, api_method) lookup key for both sides of
@@ -1966,6 +2030,13 @@ impl App {
             filter: String::new(),
             preview: false,
         });
+        // relic: a list opened afresh starts on the current models
+        if previous_picker.is_none() {
+            crate::tui::relic_models::set_older_tab(false);
+        }
+        if let Some(ref mut picker) = self.inline_interactive_state {
+            crate::tui::relic_models::apply_tab(picker);
+        }
 
         if let Some((preview, filter, selected, column, subagent_model)) = previous_picker
             && let Some(ref mut picker) = self.inline_interactive_state
@@ -3396,6 +3467,10 @@ impl App {
             }
             KeyCode::Right => {
                 if let Some(ref mut picker) = self.inline_interactive_state {
+                    // relic: left/right change the reasoning level of a model row
+                    if crate::tui::relic_models::step_level(picker, 1) {
+                        return Ok(());
+                    }
                     if picker.uses_compact_navigation() {
                         return Ok(());
                     }
@@ -3428,6 +3503,10 @@ impl App {
             }
             KeyCode::Left => {
                 if let Some(ref mut picker) = self.inline_interactive_state {
+                    // relic: left/right change the reasoning level of a model row
+                    if crate::tui::relic_models::step_level(picker, -1) {
+                        return Ok(());
+                    }
                     if picker.uses_compact_navigation() {
                         return Ok(());
                     }
@@ -3438,6 +3517,10 @@ impl App {
             }
             KeyCode::Tab => {
                 if let Some(ref mut picker) = self.inline_interactive_state {
+                    // relic: Tab switches between the current and the older models
+                    if crate::tui::relic_models::toggle_tab(picker) {
+                        return Ok(());
+                    }
                     if picker.uses_compact_navigation() {
                         return Ok(());
                     }

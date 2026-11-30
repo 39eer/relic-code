@@ -72,9 +72,20 @@ fn json_line_has_message_role(line: &str) -> bool {
     has_value(bytes, b"user") || has_value(bytes, b"assistant")
 }
 
+/// relic: under the studio a session taken over from another program carries
+/// on with the model relic code was started on (`RELIC_IMPORT_KEEP_MODEL`);
+/// the transcript's own model may not exist there.
+fn relic_import_model(model: Option<String>) -> Option<String> {
+    if std::env::var_os("RELIC_IMPORT_KEEP_MODEL").is_some_and(|value| !value.is_empty()) {
+        None
+    } else {
+        model
+    }
+}
+
 /// Discover all Claude Code project directories under ~/.claude/projects.
 fn discover_project_dirs() -> Result<Vec<PathBuf>> {
-    let claude_dir = crate::storage::user_home_path(".claude/projects")
+    let claude_dir = crate::storage::external_sessions_path(".claude/projects")
         .context("Could not find Claude projects directory")?;
 
     if !claude_dir.exists() {
@@ -812,7 +823,7 @@ fn import_session_from_file_with_target(
     session.provider_session_id = Some(session_id.to_string());
     session.provider_key = Some("claude-code".to_string());
     session.working_dir = working_dir;
-    session.model = model;
+    session.model = relic_import_model(model);
     session.created_at = created_at;
 
     for message in imported_messages {
@@ -993,7 +1004,7 @@ fn finalize_imported_session(
 }
 
 fn find_codex_session_file(session_id: &str) -> Result<PathBuf> {
-    let root = crate::storage::user_home_path(".codex/sessions")?;
+    let root = crate::storage::external_sessions_path(".codex/sessions")?;
     for path in collect_files_recursive(&root, "jsonl") {
         let Ok(file) = File::open(&path) else {
             continue;
@@ -1143,7 +1154,7 @@ pub fn import_codex_session_from_path(
 
     session.title = title.or_else(|| Some(format!("Codex session {}", session_id)));
     session.working_dir = working_dir;
-    session.model = model;
+    session.model = relic_import_model(model);
     finalize_imported_session(session, created_at, updated_at)
 }
 
