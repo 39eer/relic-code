@@ -1246,6 +1246,12 @@ pub fn maybe_show_setup_hints() -> Option<StartupHints> {
     if !io::stdin().is_terminal() || !io::stderr().is_terminal() {
         return None;
     }
+    // relic: a program that starts relic code itself (the studio) sets
+    // RELIC_NO_SETUP_HINTS. the offers below install a global hotkey or a
+    // launcher that would start relic code without that program.
+    if std::env::var_os("RELIC_NO_SETUP_HINTS").is_some_and(|value| !value.is_empty()) {
+        return None;
+    }
 
     let mut state = SetupHintsState::load();
     state.launch_count += 1;
