@@ -193,7 +193,7 @@ impl App {
             "id" => "/id\nShow server name, client/session name, session ID, and version details, and copy them to your clipboard.",
             "version" => "/version\nShow jcode version/build details.",
             "changelog" => "/changelog\nShow recent changes embedded in this build.",
-            "quit" => "/quit\nExit jcode.",
+            "quit" | "exit" => "/quit or /exit\nExit relic code.",
             "config" => {
                 "/config\nShow active configuration.\n\n/config init\nCreate default config file.\n\n/config edit\nOpen config in $EDITOR."
             }

@@ -499,7 +499,8 @@ pub(in crate::tui::app) async fn submit_prepared_remote_enter_input(
             return Ok(());
         }
 
-        if trimmed == "/quit" {
+        // relic: /exit closes the program too
+        if trimmed == "/quit" || trimmed == "/exit" {
             crate::telemetry::end_session_with_reason(
                 app.provider.name(),
                 &app.provider.model(),
