@@ -582,6 +582,12 @@ impl Config {
                 self.hooks.pre_tool_timeout_ms = parsed;
             }
         }
+        if let Ok(v) = std::env::var("JCODE_HOOK_PRE_TOOL_FAIL_CLOSED") {
+            self.hooks.pre_tool_fail_closed = matches!(
+                v.trim().to_ascii_lowercase().as_str(),
+                "1" | "true" | "yes" | "on"
+            );
+        }
 
         // Web search
         if let Ok(v) = std::env::var("JCODE_WEBSEARCH_ENGINE")

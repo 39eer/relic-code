@@ -19,6 +19,8 @@ pub async fn run() -> Result<()> {
     // Parse once, before startup side effects. Invalid arguments and --help
     // must not harden credential files or create configuration/telemetry state.
     let args = Args::parse();
+    // Private mode must be on before any HTTP client or child process exists.
+    super::private::apply_at_startup(&args)?;
     // Data belongs to the executable, not to the application/TUI dependency
     // chain. Every entrypoint using this startup path gets version-matched docs.
     crate::register_bundled_docs();
@@ -504,7 +506,7 @@ fn should_spawn_background_update_check(args: &Args) -> bool {
     should_spawn_background_update_check_with_config(
         args,
         crate::config::config().features.check_updates,
-    )
+    ) && !crate::private_mode::private_mode()
 }
 
 fn should_spawn_background_update_check_with_config(args: &Args, check_updates: bool) -> bool {

@@ -1539,6 +1539,7 @@ async fn init_provider_with_model_policy(
     // OpenRouter/OpenAI-compatible factory) and their model-picker routes.
     super::startup::register_external_provider_runtimes();
 
+    let choice = &super::private::lock_provider(choice)?;
     let model = model.or_else(|| env_model_for_choice(choice));
 
     if let Ok(profile_name) = std::env::var("JCODE_PROVIDER_PROFILE_NAME")
@@ -1557,6 +1558,7 @@ async fn init_provider_with_model_policy(
             apply_openai_compatible_profile_env(None);
         }
     }
+    super::private::check_endpoint()?;
 
     let init_notice = |message: &str| {
         if show_init_messages {

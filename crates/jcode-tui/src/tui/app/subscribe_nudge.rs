@@ -279,6 +279,9 @@ impl App {
     /// shown, and records the claim (session flag + weekly file) so a `true`
     /// must be followed by actually showing it.
     pub(super) fn claim_subscribe_nudge(&mut self, trigger: SubscribeNudgeTrigger) -> bool {
+        if crate::private_mode::private_mode() {
+            return false;
+        }
         // Deterministic playback and unit-test harnesses must not grow
         // marketing lines (golden transcripts assert exact output).
         if cfg!(test) || !matches!(self.runtime_mode, AppRuntimeMode::RemoteClient) {

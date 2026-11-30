@@ -97,6 +97,23 @@ pub(crate) fn tool_name_is_disabled(disabled: &HashSet<String>, name: &str) -> b
     disabled.contains(name) || (disabled.contains("mcp") && is_mcp_tool_name(name))
 }
 
+/// Tools that reach the network or a vendor service. Private mode neither
+/// lists them for the model nor runs them.
+fn private_mode_blocks_tool(name: &str) -> bool {
+    crate::private_mode::private_mode()
+        && (is_mcp_tool_name(name)
+            || matches!(
+                name,
+                "webfetch"
+                    | "websearch"
+                    | "browser"
+                    | "gmail"
+                    | "calendar"
+                    | "integration_tools"
+                    | "maintainer_feedback"
+            ))
+}
+
 fn is_fixed_mcp_tool(name: &str) -> bool {
     matches!(name, "mcp_search" | "mcp_call")
 }
@@ -668,6 +685,7 @@ impl Registry {
         let mut defs: Vec<ToolDefinition> = tools
             .iter()
             .filter(|(_, tool)| tool.model_visible())
+            .filter(|(name, _)| !private_mode_blocks_tool(name.as_str()))
             .filter(|(name, _)| allowed_tools.is_none_or(|set| self.tool_is_allowed(set, name)))
             .map(|(name, tool)| {
                 let mut def = tool.to_definition();
@@ -816,6 +834,12 @@ impl Registry {
         let tools = self.tools.read().await;
         let resolved_name = Self::resolve_tool_name_for_session(&ctx.session_id, name);
         let is_custom = sdk::custom(&ctx.session_id, resolved_name);
+        if private_mode_blocks_tool(resolved_name) {
+            anyhow::bail!(
+                "{}",
+                crate::private_mode::refusal(&format!("Tool '{resolved_name}'"))
+            );
+        }
         if is_custom && let Some(config) = sdk::config(&ctx.session_id) {
             let disabled = config.disabled.into_iter().collect();
             anyhow::ensure!(

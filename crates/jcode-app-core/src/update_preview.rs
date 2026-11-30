@@ -134,6 +134,11 @@ fn select_latest_preview(
 }
 
 pub fn fetch_latest_preview_blocking() -> Result<Option<GitHubRelease>> {
+    anyhow::ensure!(
+        !crate::private_mode::private_mode(),
+        "{}",
+        crate::private_mode::refusal("Update checks")
+    );
     let client = reqwest::blocking::Client::builder()
         .timeout(UPDATE_CHECK_TIMEOUT)
         .user_agent("jcode-updater")

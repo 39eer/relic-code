@@ -201,6 +201,11 @@ fn release_url_override_with(value: Option<String>, sandboxed_home: bool) -> Opt
 }
 
 pub fn fetch_latest_release_blocking() -> Result<GitHubRelease> {
+    anyhow::ensure!(
+        !crate::private_mode::private_mode(),
+        "{}",
+        crate::private_mode::refusal("Update checks")
+    );
     let override_url = release_url_override();
     let url = override_url.clone().unwrap_or_else(|| {
         format!(
@@ -269,6 +274,11 @@ fn github_api_request(
 }
 
 fn latest_main_sha_blocking() -> Result<String> {
+    anyhow::ensure!(
+        !crate::private_mode::private_mode(),
+        "{}",
+        crate::private_mode::refusal("Update checks")
+    );
     let url = format!("https://api.github.com/repos/{}/commits/main", GITHUB_REPO);
     let client = reqwest::blocking::Client::builder()
         .timeout(UPDATE_CHECK_TIMEOUT)
@@ -525,6 +535,10 @@ pub fn spawn_background_session_update_with_channel(
     session_id: String,
     explicit_channel: Option<crate::config::UpdateChannel>,
 ) {
+    if crate::private_mode::private_mode() {
+        crate::logging::info("Session update skipped: private mode");
+        return;
+    }
     std::thread::spawn(move || {
         use crate::bus::{Bus, BusEvent, ClientMaintenanceAction, SessionUpdateStatus};
 
@@ -974,6 +988,11 @@ pub fn download_and_install_blocking_with_progress(
     release: &GitHubRelease,
     mut on_progress: impl FnMut(DownloadProgress),
 ) -> Result<PathBuf> {
+    anyhow::ensure!(
+        !crate::private_mode::private_mode(),
+        "{}",
+        crate::private_mode::refusal("Update checks")
+    );
     let started = Instant::now();
     let asset = platform_asset(release)?;
 
@@ -1201,7 +1220,7 @@ mod termux_tests;
 pub fn check_and_maybe_update(auto_install: bool) -> UpdateCheckResult {
     use crate::bus::{Bus, BusEvent, UpdateStatus};
 
-    if !should_auto_update() {
+    if crate::private_mode::private_mode() || !should_auto_update() {
         return UpdateCheckResult::NoUpdate;
     }
 

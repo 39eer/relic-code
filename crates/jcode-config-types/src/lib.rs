@@ -910,6 +910,11 @@ pub struct HooksConfig {
     /// Max milliseconds to wait for the pre_tool gate before failing open
     /// (default: 5000). Env override: JCODE_HOOK_PRE_TOOL_TIMEOUT_MS.
     pub pre_tool_timeout_ms: u64,
+    /// Block the tool call when the pre_tool gate cannot answer (bad command,
+    /// failed start, timeout, or an exit code other than 0 or 2) instead of
+    /// allowing it (default: false). Env override:
+    /// JCODE_HOOK_PRE_TOOL_FAIL_CLOSED.
+    pub pre_tool_fail_closed: bool,
 }
 
 impl Default for HooksConfig {
@@ -926,6 +931,7 @@ impl Default for HooksConfig {
             post_tool_feedback: None,
             post_tool_feedback_timeout_ms: 10_000,
             pre_tool_timeout_ms: 5000,
+            pre_tool_fail_closed: false,
         }
     }
 }

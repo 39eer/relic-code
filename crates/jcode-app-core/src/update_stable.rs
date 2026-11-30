@@ -98,6 +98,11 @@ fn fetch_releases_page_blocking(
     client: &reqwest::blocking::Client,
     page: usize,
 ) -> Result<Vec<ListedRelease>> {
+    anyhow::ensure!(
+        !crate::private_mode::private_mode(),
+        "{}",
+        crate::private_mode::refusal("Update checks")
+    );
     let url = format!(
         "https://api.github.com/repos/{GITHUB_REPO}/releases?per_page={FALLBACK_PAGE_SIZE}&page={page}"
     );

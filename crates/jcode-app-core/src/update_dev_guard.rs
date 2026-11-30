@@ -124,6 +124,11 @@ fn is_ancestor(repo: &Path, ancestor: &str, descendant: &str) -> Option<bool> {
 }
 
 fn github_comparison(release_tag: &str, current_hash: &str) -> Result<bool> {
+    anyhow::ensure!(
+        !crate::private_mode::private_mode(),
+        "{}",
+        crate::private_mode::refusal("Update checks")
+    );
     let url = format!(
         "https://api.github.com/repos/{}/compare/{release_tag}...{current_hash}",
         super::GITHUB_REPO

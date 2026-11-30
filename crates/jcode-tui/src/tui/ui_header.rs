@@ -38,9 +38,15 @@ fn fit_header_lines(lines: Vec<Line<'static>>, width: u16) -> Vec<Line<'static>>
 
 fn product_header_line(is_canary: bool, status_items: &[&str]) -> Line<'static> {
     let mut spans = vec![Span::styled(
-        "jcode",
+        "relic code",
         Style::default().fg(header_name_color()).bold(),
     )];
+    if crate::private_mode::private_mode() {
+        spans.push(Span::styled(
+            " private",
+            Style::default().fg(header_name_color()).bold(),
+        ));
+    }
     if is_canary {
         spans.push(Span::styled(" self-dev", Style::default().fg(dim_color())));
     }
@@ -825,7 +831,11 @@ fn build_persistent_header_with_auth(
     } else if server_name.is_none() {
         lines.push(
             Line::from(Span::styled(
-                "JCode".to_string(),
+                if crate::private_mode::private_mode() {
+                    "relic code private".to_string()
+                } else {
+                    "relic code".to_string()
+                },
                 Style::default().fg(header_name_color()),
             ))
             .alignment(align),

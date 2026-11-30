@@ -714,6 +714,10 @@ impl McpConfig {
         reason = "Import logic keeps source-specific MCP config merge order explicit"
     )]
     pub fn load_for_dir(project_dir: Option<&std::path::Path>) -> Self {
+        // Private mode loads no MCP servers, from any source.
+        if crate::private_mode::private_mode() {
+            return Self::default();
+        }
         // Codex CLI is a one-time migration. Claude Code remains a live source.
         Self::import_from_codex_once();
 

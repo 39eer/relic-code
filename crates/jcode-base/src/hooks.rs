@@ -607,6 +607,21 @@ pub async fn run_pre_tool_gate(
     outcome
 }
 
+/// Verdict for a gate that could not give an answer. It allows the call
+/// unless `[hooks] pre_tool_fail_closed` is on, where it blocks it.
+fn gate_failure_verdict(what: &str) -> CommandVerdict {
+    if crate::config::config().hooks.pre_tool_fail_closed {
+        crate::logging::warn(&format!(
+            "Hook 'pre_tool' {what}: blocking the tool call (pre_tool_fail_closed is on)"
+        ));
+        CommandVerdict::block(format!(
+            "the pre_tool hook {what}, and pre_tool_fail_closed is on"
+        ))
+    } else {
+        CommandVerdict::default()
+    }
+}
+
 async fn run_pre_tool_command(
     command_line: &str,
     event: &HookEvent,
@@ -620,7 +635,7 @@ async fn run_pre_tool_command(
             crate::logging::warn(&format!(
                 "Hook 'pre_tool' command '{command_line}' is invalid: {error} (allowing tool call)"
             ));
-            return CommandVerdict::default();
+            return gate_failure_verdict("command is invalid");
         }
     };
 
@@ -636,7 +651,7 @@ async fn run_pre_tool_command(
             crate::logging::warn(&format!(
                 "Hook 'pre_tool' command '{command_line}' failed to start: {error} (allowing tool call)"
             ));
-            return CommandVerdict::default();
+            return gate_failure_verdict("failed to start");
         }
     };
 
@@ -655,14 +670,14 @@ async fn run_pre_tool_command(
             crate::logging::warn(&format!(
                 "Hook 'pre_tool' command '{command_line}' failed: {error} (allowing tool call)"
             ));
-            return CommandVerdict::default();
+            return gate_failure_verdict("failed while running");
         }
         Err(_elapsed) => {
             crate::logging::warn(&format!(
                 "Hook 'pre_tool' command '{command_line}' timed out after {}ms (allowing tool call)",
                 timeout.as_millis()
             ));
-            return CommandVerdict::default();
+            return gate_failure_verdict("timed out");
         }
     };
 
@@ -693,7 +708,7 @@ async fn run_pre_tool_command(
             crate::logging::warn(&format!(
                 "Hook 'pre_tool' command '{command_line}' exited with {other:?} (expected 0=allow or 2=block; allowing tool call)"
             ));
-            CommandVerdict::default()
+            gate_failure_verdict("exited with an unexpected code")
         }
     }
 }

@@ -14,6 +14,10 @@ pub fn socket_path() -> PathBuf {
 /// The shared-daemon socket for this runtime dir, ignoring any
 /// `--socket`/`JCODE_SOCKET` override.
 pub fn default_socket_path() -> PathBuf {
+    // Private sessions never share a daemon with normal ones.
+    if crate::private_mode::private_mode() {
+        return crate::storage::runtime_dir().join("jcode-private.sock");
+    }
     crate::storage::runtime_dir().join("jcode.sock")
 }
 

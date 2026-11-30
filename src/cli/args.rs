@@ -35,7 +35,7 @@ pub(crate) enum ProviderAuthArg {
 #[derive(Parser, Debug)]
 #[command(name = "jcode")]
 #[command(version = jcode_build_meta::version())]
-#[command(about = "J-Code: A coding agent using Claude Max or ChatGPT Pro subscriptions")]
+#[command(about = "relic code: a coding agent for local models and your own accounts")]
 pub(crate) struct Args {
     /// Experimental voice conversation mode with local spoken replies
     #[arg(long, global = true)]
@@ -76,6 +76,11 @@ pub(crate) struct Args {
     /// Skip the automatic update check
     #[arg(long, global = true)]
     pub(crate) no_update: bool,
+
+    /// Private mode: no MCP, no network tools, no vendor endpoints; only an
+    /// OpenAI-compatible provider on a loopback or private address (same as RELIC_PRIVATE=1)
+    #[arg(long, global = true)]
+    pub(crate) private: bool,
 
     /// Auto-update when new version is available (default: true for release builds)
     #[arg(long, global = true, default_value = "true")]

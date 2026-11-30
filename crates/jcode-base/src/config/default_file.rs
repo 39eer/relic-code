@@ -816,6 +816,11 @@ swarm_stall_after_secs = 600
 # Max milliseconds to wait for pre_tool before failing open (default: 5000).
 # pre_tool_timeout_ms = 5000
 #
+# Block the tool call instead of allowing it when the pre_tool gate cannot
+# answer: a bad command, a failed start, a timeout, or an exit code other than
+# 0 or 2 (default: false).
+# pre_tool_fail_closed = false
+#
 # Runs after each tool call. Extra fields: JCODE_HOOK_TOOL_NAME,
 # JCODE_HOOK_TOOL_CALL_ID, JCODE_HOOK_TOOL_INPUT (tool input JSON, 16 KB cap),
 # JCODE_HOOK_TOUCHED_PATHS (newline-separated absolute paths),
