@@ -8,6 +8,7 @@
 
 use super::{InlineInteractiveState, PickerAction, PickerEntry, PickerKind};
 use std::collections::HashMap;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Which tab the open model list shows. Only one list is open at a time, so
@@ -200,6 +201,99 @@ pub(crate) fn drop_single_account_twins(entries: &mut Vec<PickerEntry>) {
     });
 }
 
+/// The levels each folded antigravity model really has, by (name without the
+/// level, route). Filled when the list is built, read when a row is drawn or
+/// its level is moved.
+static SIBLING_LEVELS: Mutex<Option<HashMap<(String, String), Vec<&'static str>>>> =
+    Mutex::new(None);
+
+/// A row for a model that carries its level in its name, the way antigravity
+/// lists them (`gemini-4-neon-high`): the name without the level, and the
+/// level.
+pub(crate) fn sibling_row(entry: &PickerEntry) -> Option<(&str, &'static str)> {
+    if entry.effort.is_some() || !matches!(entry.action, PickerAction::Model) {
+        return None;
+    }
+    let route = entry.active_option()?;
+    if !route.provider.eq_ignore_ascii_case("antigravity") {
+        return None;
+    }
+    jcode_provider_core::reasoning::split_antigravity_model_effort(&entry.name)
+}
+
+fn sibling_key(entry: &PickerEntry, base: &str) -> (String, String) {
+    let method = entry
+        .active_option()
+        .map(|route| route.api_method.clone())
+        .unwrap_or_default();
+    (base.to_ascii_lowercase(), method)
+}
+
+/// Like `sibling_row`, for a row that has more than one level to move
+/// between: such a row is drawn as `name <level>`.
+pub(crate) fn folded_row(entry: &PickerEntry) -> Option<(&str, &'static str)> {
+    let found = sibling_row(entry)?;
+    (ladder(entry).len() >= 2).then_some(found)
+}
+
+/// Antigravity lists a model once per level (`-low`, `-medium`, `-high`).
+/// Keep one row of each: the one in use, else a favourite or the saved
+/// default, else `high`, else the first. Left/right then walk the levels by
+/// turning the row into its sibling.
+pub(crate) fn fold_sibling_levels(entries: &mut Vec<PickerEntry>) {
+    let order = jcode_provider_core::reasoning::ANTIGRAVITY_EFFORT_SUFFIXES;
+    let mut keep: HashMap<(String, String), (usize, u8)> = HashMap::new();
+    let mut levels: HashMap<(String, String), Vec<&'static str>> = HashMap::new();
+    for (index, entry) in entries.iter().enumerate() {
+        let Some((base, level)) = sibling_row(entry) else {
+            continue;
+        };
+        let key = sibling_key(entry, base);
+        let usable = entry.active_option().is_some_and(|route| route.available);
+        let mut rank: u8 = if entry.is_current {
+            0
+        } else if entry.is_favorite || entry.is_default {
+            1
+        } else if level == "high" {
+            2
+        } else {
+            3
+        };
+        if !usable {
+            rank += 4;
+        }
+        let known = levels.entry(key.clone()).or_default();
+        if !known.contains(&level) {
+            known.push(level);
+        }
+        let slot = keep.entry(key).or_insert((index, rank));
+        if rank < slot.1 {
+            *slot = (index, rank);
+        }
+    }
+    for known in levels.values_mut() {
+        known.sort_by_key(|level| order.iter().position(|name| name == level));
+    }
+    let kept: Vec<usize> = keep.values().map(|(index, _)| *index).collect();
+    let mut index = 0;
+    entries.retain(|entry| {
+        let here = index;
+        index += 1;
+        sibling_row(entry).is_none() || kept.contains(&here)
+    });
+    if let Ok(mut store) = SIBLING_LEVELS.lock() {
+        *store = Some(levels);
+    }
+}
+
+/// The level a row is on.
+fn level_of(entry: &PickerEntry) -> Option<&str> {
+    match sibling_row(entry) {
+        Some((_, level)) => Some(level),
+        None => entry.effort.as_deref(),
+    }
+}
+
 /// How a level is written on a row.
 pub(crate) fn level_label(level: &str) -> &str {
     if level == "medium" { "med" } else { level }
@@ -208,6 +302,21 @@ pub(crate) fn level_label(level: &str) -> &str {
 /// The reasoning levels a row can be switched between; empty when its route
 /// has none.
 pub(crate) fn ladder(entry: &PickerEntry) -> Vec<&'static str> {
+    if let Some((base, _)) = sibling_row(entry) {
+        // the levels this model was listed with; a guess from its name when
+        // the list was not built here
+        let listed = SIBLING_LEVELS.lock().ok().and_then(|store| {
+            store
+                .as_ref()
+                .and_then(|levels| levels.get(&sibling_key(entry, base)).cloned())
+        });
+        return listed.unwrap_or_else(|| {
+            jcode_provider_core::inferred_reasoning_efforts(Some("antigravity"), Some(&entry.name))
+                .into_iter()
+                .filter(|level| !crate::prompt::is_swarm_mode_effort(level))
+                .collect()
+        });
+    }
     if entry.effort.is_none() || !matches!(entry.action, PickerAction::Model) {
         return Vec::new();
     }
@@ -257,12 +366,16 @@ pub(crate) fn step_level(picker: &mut InlineInteractiveState, delta: isize) -> b
     if levels.len() < 2 {
         return false;
     }
-    let at = entry
-        .effort
-        .as_deref()
+    let at = level_of(entry)
         .and_then(|current| levels.iter().position(|level| *level == current))
         .unwrap_or(0);
     let level = levels[at.saturating_add_signed(delta).min(levels.len() - 1)];
+    if let Some((base, _)) = sibling_row(entry) {
+        // the level is part of the model name: the row becomes its sibling
+        let name = format!("{base}-{level}");
+        entry.name = name;
+        return true;
+    }
     let name = format!("{} ({})", base_name(entry), level_label(level));
     entry.name = name;
     entry.effort = Some(level.to_string());
@@ -340,9 +453,7 @@ pub(crate) fn bar(picker: &InlineInteractiveState) -> Option<Bar> {
     let (levels, level) = match picker.selected_entry() {
         Some(entry) => {
             let levels = ladder(entry);
-            let at = entry
-                .effort
-                .as_deref()
+            let at = level_of(entry)
                 .and_then(|current| levels.iter().position(|level| *level == current));
             (levels, at)
         }
@@ -478,6 +589,52 @@ mod tests {
         ];
         drop_single_account_twins(&mut two);
         assert_eq!(two.len(), 3);
+    }
+
+    #[test]
+    fn relic_models_with_the_level_in_their_name_fold_into_one_row() {
+        let agy = |name: &str| {
+            let mut entry = row(name, "https", None, true);
+            entry.options[0].provider = "Antigravity".to_string();
+            entry
+        };
+        let mut entries = vec![
+            agy("gemini-4-neon-low"),
+            agy("gemini-4-neon-medium"),
+            agy("gemini-4-neon-high"),
+            agy("gemini-3-flash"),
+            agy("gpt-oss-120b-medium"),
+            // the same ending on another provider is just a name
+            row("o4-mini-high", "openrouter", None, true),
+            row("o4-mini-low", "openrouter", None, true),
+        ];
+        fold_sibling_levels(&mut entries);
+        let names: Vec<&str> = entries.iter().map(|entry| entry.name.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "gemini-4-neon-high",
+                "gemini-3-flash",
+                "gpt-oss-120b-medium",
+                "o4-mini-high",
+                "o4-mini-low",
+            ]
+        );
+        let mut picker = list(entries);
+        assert_eq!(ladder(&picker.entries[0]), ["low", "medium", "high"]);
+        assert_eq!(
+            folded_row(&picker.entries[0]),
+            Some(("gemini-4-neon", "high"))
+        );
+        assert_eq!(bar(&picker).and_then(|bar| bar.level), Some(2));
+        assert!(step_level(&mut picker, -1));
+        assert_eq!(picker.entries[0].name, "gemini-4-neon-medium");
+        assert!(step_level(&mut picker, 5));
+        assert_eq!(picker.entries[0].name, "gemini-4-neon-high");
+        // one level only: nothing to move between, the name stays as it is
+        picker.selected = 2;
+        assert!(!step_level(&mut picker, 1));
+        assert_eq!(folded_row(&picker.entries[2]), None);
     }
 
     #[test]

@@ -123,6 +123,14 @@ fn picker_entry_pretty_name(entry: &crate::tui::PickerEntry) -> String {
     ) {
         return entry.name.clone();
     }
+    // relic: a model that carries its level in its name shows it the same way
+    if let Some((base, level)) = crate::tui::relic_models::folded_row(entry) {
+        let label = crate::tui::relic_models::level_label(level);
+        return match crate::tui::app::helpers::model_names::pretty_known_model_family(base) {
+            Some(pretty) => format!("{pretty} ‹{label}›"),
+            None => format!("{base} ‹{label}›"),
+        };
+    }
     let (base, suffix) = match entry.effort.as_deref() {
         Some(_) => match entry.name.rsplit_once(" (") {
             // relic: the level sits beside the name as something to change
