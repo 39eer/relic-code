@@ -69,27 +69,33 @@ jobs:
 
   relic-tests:
     name: Relic tests
-    if: ${{ inputs.tests != '' }}
-    runs-on: windows-latest
+    # upstream runs its tests on linux; parts of them do not compile on windows
+    if: ${{ inputs.tests }}
+    runs-on: ubuntu-latest
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
 
-      - uses: ilammy/msvc-dev-cmd@v1
-        with:
-          arch: amd64
-
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: x86_64-pc-windows-msvc
 
       - uses: Swatinem/rust-cache@v2
         with:
-          key: relic-windows-tests
-          cache-all-crates: "true"
+          key: relic-linux-tests
+
+      - name: Install the mold linker
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq mold clang
 
       - name: Run the tests
-        shell: pwsh
+        shell: bash
+        env:
+          RELIC_TESTS: ${{ inputs.tests }}
         run: |
-          & cargo test --locked --target x86_64-pc-windows-msvc -p jcode-tui --lib -- "${{ inputs.tests }}"
-          if ($LASTEXITCODE -ne 0) { throw 'tests failed' }
+          mkdir -p .cargo
+          cat > .cargo/config.toml << "EOF"
+          [target.x86_64-unknown-linux-gnu]
+          linker = "clang"
+          rustflags = ["-C", "link-arg=-fuse-ld=mold"]
+          EOF
+          cargo test --locked -p jcode-tui --lib -- "$RELIC_TESTS"
