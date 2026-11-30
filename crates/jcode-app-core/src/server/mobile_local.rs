@@ -163,5 +163,8 @@ impl LocalSessionHost for DaemonSessions {
 }
 
 pub(super) fn spawn(host: DaemonSessions) {
+    if crate::private_mode::private_mode() {
+        return;
+    }
     crate::mobile_runner::spawn_local_runner(Arc::new(host));
 }

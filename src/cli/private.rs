@@ -17,7 +17,9 @@ pub(crate) fn apply_at_startup(args: &Args) -> Result<()> {
     if !args.private && !private_mode::private_mode() {
         return Ok(());
     }
-    let host = configured_compat_api_base().and_then(|base| private_mode::url_host(&base));
+    let host = configured_compat_api_base()
+        .and_then(|base| private_mode::url_host(&base))
+        .filter(|host| private_mode::host_is_private(host));
     private_mode::enable(host.as_deref());
     check_args(args)
 }
@@ -34,6 +36,12 @@ fn configured_compat_api_base() -> Option<String> {
 fn check_args(args: &Args) -> Result<()> {
     if args.ssh.is_some() {
         bail!("{}", private_mode::refusal("--ssh"));
+    }
+    if args.socket.is_some() {
+        bail!(
+            "{}",
+            private_mode::refusal("--socket (a private session uses its own server)")
+        );
     }
     if args.provider_profile.is_some() {
         bail!(
@@ -52,6 +60,8 @@ fn check_args(args: &Args) -> Result<()> {
         Some(Command::Companion { .. }) => Some("companion"),
         Some(Command::Dictate { .. }) => Some("dictate"),
         Some(Command::Browser { .. }) => Some("browser"),
+        #[cfg(unix)]
+        Some(Command::ApiBridge { .. }) => Some("api-bridge"),
         _ => None,
     };
     if let Some(name) = refused {

@@ -1179,6 +1179,9 @@ fn synced_session_title<'a>(session: &'a Session, todo_title: Option<&'a str>) -
 }
 
 pub fn spawn_background_sync() {
+    if crate::private_mode::private_mode() {
+        return;
+    }
     tokio::spawn(background_sync());
 }
 

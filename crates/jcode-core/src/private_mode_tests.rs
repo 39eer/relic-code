@@ -53,10 +53,9 @@ fn url_host_parsing() {
         Some("10.0.0.5")
     );
     assert_eq!(url_host("https://[::1]:8443/v1").as_deref(), Some("::1"));
-    assert_eq!(
-        url_host("http://user:pw@localhost/v1").as_deref(),
-        Some("localhost")
-    );
+    assert_eq!(url_host("http://user:pw@localhost/v1"), None);
+    assert_eq!(url_host("https://evil.example\\@127.0.0.1/v1"), None);
+    assert_eq!(url_host("http://127.0.0.1 /v1"), None);
     assert_eq!(url_host("ftp://10.0.0.5/"), None);
     assert_eq!(url_host("not a url"), None);
 }

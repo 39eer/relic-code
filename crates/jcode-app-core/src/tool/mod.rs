@@ -111,6 +111,8 @@ fn private_mode_blocks_tool(name: &str) -> bool {
                     | "calendar"
                     | "integration_tools"
                     | "maintainer_feedback"
+                    | "open"
+                    | "send_message"
             ))
 }
 

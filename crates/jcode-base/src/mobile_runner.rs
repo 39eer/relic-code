@@ -607,6 +607,9 @@ where
 
 /// Background loop for the daemon on a Jcode Cloud machine.
 pub fn spawn_cloud_runner() {
+    if crate::private_mode::private_mode() {
+        return;
+    }
     if !is_cloud_machine() {
         return;
     }

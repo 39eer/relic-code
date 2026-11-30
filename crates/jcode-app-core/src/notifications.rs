@@ -210,8 +210,12 @@ impl NotificationDispatcher {
             return;
         }
 
+        // Private mode sends nothing off the machine: the desktop
+        // notification below is the only one left.
+        let private = crate::private_mode::private_mode();
+
         // ntfy.sh — uses SAFE body (may be publicly readable)
-        if let Some(ref topic) = self.config.ntfy_topic {
+        if !private && let Some(ref topic) = self.config.ntfy_topic {
             let client = self.client.clone();
             let url = format!("{}/{}", self.config.ntfy_server, topic);
             let title = title.to_string();
@@ -238,7 +242,8 @@ impl NotificationDispatcher {
 
         // Email — uses DETAILED body (sent to your own address, private)
         // If email_html_override is provided, send it directly as HTML.
-        if self.config.email_enabled
+        if !private
+            && self.config.email_enabled
             && let (Some(to), Some(host), Some(from)) = (
                 &self.config.email_to,
                 &self.config.email_smtp_host,
@@ -276,8 +281,10 @@ impl NotificationDispatcher {
         }
 
         // Message channels (Telegram, Discord, etc.) — uses DETAILED body
-        let channel_text = format!("*{}*\n\n{}", title, detailed_body);
-        self.channels.send_all(&channel_text);
+        if !private {
+            let channel_text = format!("*{}*\n\n{}", title, detailed_body);
+            self.channels.send_all(&channel_text);
+        }
     }
 }
 

@@ -562,7 +562,7 @@ impl AmbientRunnerHandle {
         // Spawn reply pollers only when ambient mode is enabled at startup; scheduled
         // session-targeted scheduled tasks should still work without the ambient-only reply
         // infrastructure.
-        if config().ambient.enabled {
+        if config().ambient.enabled && !crate::private_mode::private_mode() {
             let safety_config = config().safety.clone();
             if safety_config.email_reply_enabled
                 && safety_config.email_imap_host.is_some()

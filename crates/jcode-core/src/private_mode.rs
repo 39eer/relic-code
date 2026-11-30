@@ -54,6 +54,9 @@ pub fn private_mode() -> bool {
 pub fn enable(extra_no_proxy_host: Option<&str>) {
     FORCED.store(true, Ordering::Relaxed);
     crate::env::set_var(PRIVATE_ENV, "1");
+    // A socket named by the environment could be a normal daemon's. Private
+    // sessions always use their own (see `default_socket_path`).
+    crate::env::remove_var("JCODE_SOCKET");
     let mut no_proxy = PRIVATE_NO_PROXY.to_string();
     if let Some(host) = extra_no_proxy_host.map(str::trim).filter(|h| !h.is_empty()) {
         no_proxy.push(',');
@@ -129,12 +132,23 @@ pub fn host_is_private(host: &str) -> bool {
 /// The host part of an `http(s)://` URL, without brackets or port.
 pub fn url_host(url: &str) -> Option<String> {
     let url = url.trim();
+    // A backslash, a space or a control character is read differently by
+    // different parsers, so a url with one is never trusted.
+    if url
+        .chars()
+        .any(|c| c == '\\' || c.is_whitespace() || c.is_control())
+    {
+        return None;
+    }
     let (scheme, rest) = url.split_once("://")?;
     if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
         return None;
     }
     let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
-    let authority = authority.rsplit_once('@').map_or(authority, |(_, host)| host);
+    // No user:password part: it is where a second host name hides.
+    if authority.contains('@') {
+        return None;
+    }
     let host = if let Some(stripped) = authority.strip_prefix('[') {
         stripped.split(']').next().unwrap_or("")
     } else {

@@ -95,6 +95,8 @@ pub const RUNTIME_ENV_VARS: &[&str] = &[
     "JCODE_SOCKET",
     "JCODE_API_SOCKET",
     "JCODE_NO_AUTO_UPDATE",
+    // Private mode must follow a session into every window opened for it.
+    "RELIC_PRIVATE",
 ];
 
 /// Terminal/window-manager environment variables that identify *which*
