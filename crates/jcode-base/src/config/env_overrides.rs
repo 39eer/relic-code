@@ -421,6 +421,20 @@ impl Config {
                 Some(trimmed.to_string())
             };
         }
+        // relic: the launcher names the models a session may start helpers
+        // on. The config file may be one the program rewrote itself, so this
+        // does not depend on it. An empty list changes nothing.
+        if let Ok(v) = std::env::var("RELIC_HELPER_MODELS") {
+            let list: Vec<String> = v
+                .split(',')
+                .map(|model| model.trim().to_string())
+                .filter(|model| !model.is_empty())
+                .collect();
+            if !list.is_empty() {
+                self.agents.swarm_model_selection = true;
+                self.agents.swarm_model_allowlist = list;
+            }
+        }
         if let Ok(v) = std::env::var("JCODE_SWARM_EFFORT") {
             let trimmed = v.trim();
             self.agents.swarm_effort = if trimmed.is_empty() {
