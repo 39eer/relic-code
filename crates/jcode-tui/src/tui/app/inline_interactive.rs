@@ -1080,7 +1080,7 @@ impl App {
             .as_ref()
             .is_some_and(|picker| picker.kind == PickerKind::Model)
         {
-            crate::tui::relic_models::set_older_tab(false);
+            crate::tui::relic_models::reset_tab();
         }
         self.inline_interactive_state = Some(InlineInteractiveState {
             kind: PickerKind::Model,
@@ -1808,7 +1808,11 @@ impl App {
             }
         }
 
-        // relic: versions that a newer one replaces go to the "older" tab
+        // relic: a copy of a usable model that can only say no is left out.
+        // This runs first, so a row that is about to go does not decide which
+        // other rows stay. Then versions that a newer one replaces are marked
+        // for the "older" tab.
+        crate::tui::relic_models::drop_unusable_twins(&mut entries);
         crate::tui::relic_models::mark_superseded(&mut entries);
         crate::tui::relic_models::drop_single_account_twins(&mut entries);
         crate::tui::relic_models::fold_sibling_levels(&mut entries);
@@ -2034,7 +2038,7 @@ impl App {
         });
         // relic: a list opened afresh starts on the current models
         if previous_picker.is_none() {
-            crate::tui::relic_models::set_older_tab(false);
+            crate::tui::relic_models::reset_tab();
         }
         if let Some(ref mut picker) = self.inline_interactive_state {
             crate::tui::relic_models::apply_tab(picker);
@@ -2292,7 +2296,7 @@ impl App {
             return Ok(false);
         }
         // relic: on the model list left/right change the level of the
-        // highlighted model and Tab switches to the older models, also while
+        // highlighted model and Tab steps to the next tab of the list, also while
         // /model is still being typed
         if modifiers.is_empty()
             && let Some(picker) = self.inline_interactive_state.as_mut()
@@ -3535,7 +3539,7 @@ impl App {
             }
             KeyCode::Tab => {
                 if let Some(ref mut picker) = self.inline_interactive_state {
-                    // relic: Tab switches between the current and the older models
+                    // relic: Tab steps through the tabs: models, older, locked
                     if crate::tui::relic_models::toggle_tab(picker) {
                         return Ok(());
                     }

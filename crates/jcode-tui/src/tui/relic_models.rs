@@ -3,24 +3,42 @@
 //! Upstream lists every model once per reasoning level and every version of a
 //! family side by side. Here a model has one row: its level is shown on the
 //! row and changed with left/right, and versions that a newer one replaces
-//! move to a second tab, "older". Typing a search still looks through
+//! move to a second tab, "older". Models that cannot be used (no login for
+//! them) have a third tab, "locked", and an unusable copy of a model that
+//! can be used another way is left out. Typing a search still looks through
 //! everything.
 
 use super::{InlineInteractiveState, PickerAction, PickerEntry, PickerKind};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicU8, Ordering};
+
+/// The tabs of the model list, in the order Tab walks them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ListTab {
+    Models,
+    Older,
+    Locked,
+}
+
+const TABS: [ListTab; 3] = [ListTab::Models, ListTab::Older, ListTab::Locked];
 
 /// Which tab the open model list shows. Only one list is open at a time, so
 /// this lives here instead of in every place that builds a picker.
-static OLDER_TAB: AtomicBool = AtomicBool::new(false);
+static TAB: AtomicU8 = AtomicU8::new(0);
 
-pub(crate) fn older_tab() -> bool {
-    OLDER_TAB.load(Ordering::Relaxed)
+pub(crate) fn tab() -> ListTab {
+    TABS[usize::from(TAB.load(Ordering::Relaxed)) % TABS.len()]
 }
 
-pub(crate) fn set_older_tab(on: bool) {
-    OLDER_TAB.store(on, Ordering::Relaxed);
+pub(crate) fn set_tab(tab: ListTab) {
+    let at = TABS.iter().position(|known| *known == tab).unwrap_or(0);
+    TAB.store(at as u8, Ordering::Relaxed);
+}
+
+/// Back to the first tab: a list that opens always starts there.
+pub(crate) fn reset_tab() {
+    set_tab(ListTab::Models);
 }
 
 /// A list of models to switch to, as opposed to accounts, logins or the
@@ -141,6 +159,41 @@ pub(crate) fn mark_superseded(entries: &mut [PickerEntry]) {
             entry.old = true;
         }
     }
+}
+
+/// A model row whose way in says no: no login for it, or not in the plan.
+/// Drawn with a cross in front.
+fn is_locked(entry: &PickerEntry) -> bool {
+    matches!(entry.action, PickerAction::Model)
+        && entry
+            .active_option()
+            .is_some_and(|route| !route.available)
+}
+
+/// The same model listed again for a way in the user does not have (a key,
+/// another provider) is a row that can only say no. When the model can be
+/// used through another row the unusable copy is left out, unless it is the
+/// row in use, a favourite or the saved default. Names are compared the way
+/// versions are, so `anthropic/claude-opus-4.7` is `claude-opus-4-7`.
+pub(crate) fn drop_unusable_twins(entries: &mut Vec<PickerEntry>) {
+    let usable: HashSet<(String, Vec<u32>)> = entries
+        .iter()
+        .filter(|entry| {
+            matches!(entry.action, PickerAction::Model)
+                && entry.active_option().is_some_and(|route| route.available)
+        })
+        .map(|entry| family_version(base_name(entry)))
+        .collect();
+    if usable.is_empty() {
+        return;
+    }
+    entries.retain(|entry| {
+        entry.is_current
+            || entry.is_favorite
+            || entry.is_default
+            || !is_locked(entry)
+            || !usable.contains(&family_version(base_name(entry)))
+    });
 }
 
 /// The account a row is pinned to: ("claude-oauth", "me") for the method
@@ -382,17 +435,27 @@ pub(crate) fn step_level(picker: &mut InlineInteractiveState, delta: isize) -> b
     true
 }
 
-fn is_older_row(entry: &PickerEntry) -> bool {
-    entry.old && !entry.is_current
+/// The tab a row is listed on. The row in use is always on the first one,
+/// so the list never opens without it.
+fn tab_of(entry: &PickerEntry) -> ListTab {
+    if entry.is_current {
+        ListTab::Models
+    } else if is_locked(entry) {
+        ListTab::Locked
+    } else if entry.old {
+        ListTab::Older
+    } else {
+        ListTab::Models
+    }
 }
 
 /// Keep only the rows of the tab in view. Called when no search text is
-/// typed; a search looks through both tabs.
+/// typed; a search looks through every tab.
 pub(crate) fn apply_tab(picker: &mut InlineInteractiveState) {
     if !is_model_list(picker) {
         return;
     }
-    let older = older_tab();
+    let shown = tab();
     let keep: Vec<usize> = picker
         .filtered
         .iter()
@@ -401,13 +464,15 @@ pub(crate) fn apply_tab(picker: &mut InlineInteractiveState) {
             picker
                 .entries
                 .get(index)
-                .is_some_and(|entry| is_older_row(entry) == older)
+                .is_some_and(|entry| tab_of(entry) == shown)
         })
         .collect();
     if keep.is_empty() {
-        // nothing on this tab: fall back rather than show an empty list
-        if older {
-            set_older_tab(false);
+        // nothing on this tab: fall back rather than show an empty list. On
+        // the first tab that means nothing can be used yet, and the list
+        // shows what there is.
+        if shown != ListTab::Models {
+            reset_tab();
             apply_tab(picker);
         }
         return;
@@ -416,27 +481,35 @@ pub(crate) fn apply_tab(picker: &mut InlineInteractiveState) {
     picker.selected = picker.selected.min(picker.filtered.len() - 1);
 }
 
-/// Tab on the model list: switch between the current and the older models.
-/// False when there is nothing to switch to, so Tab keeps its usual job.
+/// Tab on the model list: step to the next tab that has rows (models, older,
+/// locked, and round again). False when there is nothing to switch to, so
+/// Tab keeps its usual job.
 pub(crate) fn toggle_tab(picker: &mut InlineInteractiveState) -> bool {
     if !picker.filter.is_empty() || !is_model_list(picker) {
         return false;
     }
-    if !picker.entries.iter().any(is_older_row) {
+    let now = TABS.iter().position(|known| *known == tab()).unwrap_or(0);
+    let next = (1..TABS.len())
+        .map(|step| TABS[(now + step) % TABS.len()])
+        .find(|next| {
+            *next == ListTab::Models || picker.entries.iter().any(|entry| tab_of(entry) == *next)
+        });
+    let Some(next) = next else {
         return false;
-    }
-    set_older_tab(!older_tab());
+    };
+    set_tab(next);
     picker.filtered = (0..picker.entries.len()).collect();
     picker.selected = 0;
     apply_tab(picker);
     true
 }
 
-/// What the line under the list header shows: the two tabs and the levels of
-/// the selected model.
+/// What the line under the list header shows: the tabs and the levels of the
+/// selected model.
 pub(crate) struct Bar {
-    pub older: bool,
+    pub tab: ListTab,
     pub older_count: usize,
+    pub locked_count: usize,
     pub levels: Vec<&'static str>,
     pub level: Option<usize>,
 }
@@ -445,11 +518,15 @@ pub(crate) fn bar(picker: &InlineInteractiveState) -> Option<Bar> {
     if !is_model_list(picker) {
         return None;
     }
-    let older_count = picker
-        .entries
-        .iter()
-        .filter(|entry| is_older_row(entry))
-        .count();
+    let count = |wanted: ListTab| {
+        picker
+            .entries
+            .iter()
+            .filter(|entry| tab_of(entry) == wanted)
+            .count()
+    };
+    let older_count = count(ListTab::Older);
+    let locked_count = count(ListTab::Locked);
     let (levels, level) = match picker.selected_entry() {
         Some(entry) => {
             let levels = ladder(entry);
@@ -459,12 +536,13 @@ pub(crate) fn bar(picker: &InlineInteractiveState) -> Option<Bar> {
         }
         None => (Vec::new(), None),
     };
-    if older_count == 0 && levels.is_empty() {
+    if older_count == 0 && locked_count == 0 && levels.is_empty() {
         return None;
     }
     Some(Bar {
-        older: older_tab(),
+        tab: tab(),
         older_count,
+        locked_count,
         levels,
         level,
     })
@@ -532,11 +610,28 @@ mod tests {
         let old: Vec<bool> = entries.iter().map(|entry| entry.old).collect();
         assert_eq!(old, [true, true, false, false, false, false, false, false]);
 
-        set_older_tab(false);
+        reset_tab();
         let mut picker = list(entries);
         apply_tab(&mut picker);
+        // the one that cannot be used is on its own tab, "locked"
+        assert_eq!(picker.filtered, [2, 3, 5, 6, 7]);
+        assert_eq!(
+            bar(&picker).map(|bar| (bar.tab, bar.older_count, bar.locked_count)),
+            Some((ListTab::Models, 2, 1))
+        );
+        assert!(toggle_tab(&mut picker));
+        assert_eq!(picker.filtered, [0, 1]);
+        assert!(toggle_tab(&mut picker));
+        assert_eq!(picker.filtered, [4]);
+        assert_eq!(bar(&picker).map(|bar| bar.tab), Some(ListTab::Locked));
+        assert!(toggle_tab(&mut picker));
+        assert_eq!(picker.filtered, [2, 3, 5, 6, 7]);
+        // the row in use stays on the first tab even when it cannot be used
+        picker.entries[4].is_current = true;
+        picker.filtered = (0..picker.entries.len()).collect();
+        apply_tab(&mut picker);
         assert_eq!(picker.filtered, [2, 3, 4, 5, 6, 7]);
-        assert_eq!(bar(&picker).map(|bar| (bar.older, bar.older_count)), Some((false, 2)));
+        // no locked rows left: Tab goes to older and straight back
         assert!(toggle_tab(&mut picker));
         assert_eq!(picker.filtered, [0, 1]);
         assert!(toggle_tab(&mut picker));
@@ -544,7 +639,62 @@ mod tests {
         // a search is typed: Tab keeps its usual job
         picker.filter = "fable".to_string();
         assert!(!toggle_tab(&mut picker));
-        set_older_tab(false);
+        // nothing can be used yet: the list shows what there is
+        let mut none = list(vec![
+            row("grok-5", "openrouter", None, false),
+            row("gemini-4", "openrouter", None, false),
+        ]);
+        apply_tab(&mut none);
+        assert_eq!(none.filtered, [0, 1]);
+        reset_tab();
+    }
+
+    #[test]
+    fn relic_an_unusable_copy_of_a_usable_model_is_left_out() {
+        let mut entries = vec![
+            row("claude-fable-5-2", "claude-oauth", Some("high"), true),
+            // the same model through a key the user does not have
+            row("claude-fable-5-2", "anthropic-api-key", Some("high"), false),
+            // and under another spelling of its name
+            row("anthropic/claude-fable-5.2", "openrouter", None, false),
+            // not reachable any other way: it stays, for the locked tab
+            row("grok-5", "openrouter", None, false),
+            // a different model of the same family
+            row("claude-fable-5-2[1m]", "anthropic-api-key", None, false),
+            // an older version nobody is logged in for
+            row("claude-fable-5-1", "anthropic-api-key", None, false),
+        ];
+        // an unusable copy that is a favourite stays
+        entries.push(PickerEntry {
+            is_favorite: true,
+            ..row("claude-fable-5-2", "bedrock", None, false)
+        });
+        drop_unusable_twins(&mut entries);
+        let names: Vec<String> = entries
+            .iter()
+            .map(|entry| {
+                let method = entry.active_option().map(|route| route.api_method.clone());
+                format!("{} {}", entry.name, method.unwrap_or_default())
+            })
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "claude-fable-5-2 (high) claude-oauth",
+                "grok-5 openrouter",
+                "claude-fable-5-2[1m] anthropic-api-key",
+                "claude-fable-5-1 anthropic-api-key",
+                "claude-fable-5-2 bedrock",
+            ]
+        );
+
+        // nothing usable: every row stays, there is no better copy of any
+        let mut locked = vec![
+            row("grok-5", "openrouter", None, false),
+            row("grok-5", "xai-api-key", None, false),
+        ];
+        drop_unusable_twins(&mut locked);
+        assert_eq!(locked.len(), 2);
     }
 
     #[test]

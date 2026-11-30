@@ -249,7 +249,7 @@ fn model_picker_top_hint(picker: &crate::tui::InlineInteractiveState) -> Option<
             .any(|entry| matches!(entry.action, crate::tui::PickerAction::Model));
     if is_runtime_model_picker {
         Some(
-            " keys: ←→ level · Tab older models · Ctrl+O set default · Ctrl+N favorite · Shift+Tab next favorite",
+            " keys: ←→ level · Tab older / locked models · Ctrl+O set default · Ctrl+N favorite · Shift+Tab next favorite",
         )
     } else {
         None
@@ -479,13 +479,25 @@ fn relic_bar_line(bar: &crate::tui::relic_models::Bar) -> Line<'static> {
     let on = Style::default().fg(accent_color()).bold();
     let off = Style::default().fg(dim_color());
     let mut spans: Vec<Span<'static>> = Vec::new();
-    if bar.older_count > 0 {
-        spans.push(Span::styled(" models", if bar.older { off } else { on }));
-        spans.push(Span::styled(" │ ", off));
-        spans.push(Span::styled(
-            format!("older {}", bar.older_count),
-            if bar.older { on } else { off },
-        ));
+    if bar.older_count > 0 || bar.locked_count > 0 {
+        use crate::tui::relic_models::ListTab;
+        let shown = |tab: ListTab| if bar.tab == tab { on } else { off };
+        spans.push(Span::styled(" models", shown(ListTab::Models)));
+        if bar.older_count > 0 {
+            spans.push(Span::styled(" │ ", off));
+            spans.push(Span::styled(
+                format!("older {}", bar.older_count),
+                shown(ListTab::Older),
+            ));
+        }
+        if bar.locked_count > 0 {
+            // models that cannot be used until there is a login for them
+            spans.push(Span::styled(" │ ", off));
+            spans.push(Span::styled(
+                format!("locked {}", bar.locked_count),
+                shown(ListTab::Locked),
+            ));
+        }
         spans.push(Span::styled("   ", off));
     }
     if !bar.levels.is_empty() {
