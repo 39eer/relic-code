@@ -928,7 +928,10 @@ pub fn list_sessions() -> Result<()> {
                             );
                             warned_no_terminal = true;
                         }
-                        eprintln!("  jcode --resume {}", session_id);
+                        eprintln!(
+                            "  {}",
+                            crate::relic::resume_command(&session_id.to_string())
+                        );
                     }
                     Err(e) => {
                         eprintln!("Failed to spawn session {}: {}", session_id, e);

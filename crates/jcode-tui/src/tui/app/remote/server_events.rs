@@ -3451,28 +3451,36 @@ fn handle_server_event_inner(
                 Ok(false) => {
                     if let Some(label) = split_label.as_deref() {
                         app.push_display_message(DisplayMessage::system(format!(
-                            "🔍 {} session {} created.\n\nNo terminal found. Resume manually:\n  jcode --resume {}",
-                            label, new_session_name, new_session_id,
+                            "🔍 {} session {} created.\n\nNo terminal found. Resume manually:\n  {}",
+                            label,
+                            new_session_name,
+                            jcode_core::relic::resume_command(&new_session_id.to_string()),
                         )));
                         app.set_status_notice(format!("{} session created", label));
                     } else {
                         app.push_display_message(DisplayMessage::system(format!(
-                            "✂ Split → {}\n\nNo terminal found. Resume manually:\n  jcode --resume {}",
-                            new_session_name, new_session_id,
+                            "✂ Split → {}\n\nNo terminal found. Resume manually:\n  {}",
+                            new_session_name,
+                            jcode_core::relic::resume_command(&new_session_id.to_string()),
                         )));
                     }
                 }
                 Err(e) => {
                     if let Some(label) = split_label.as_deref() {
                         app.push_display_message(DisplayMessage::error(format!(
-                            "{} session {} was created but failed to open a window: {}\n\nResume manually: jcode --resume {}",
-                            label, new_session_name, e, new_session_id,
+                            "{} session {} was created but failed to open a window: {}\n\nResume manually: {}",
+                            label,
+                            new_session_name,
+                            e,
+                            jcode_core::relic::resume_command(&new_session_id.to_string()),
                         )));
                         app.set_status_notice(format!("{} open failed", label));
                     } else {
                         app.push_display_message(DisplayMessage::error(format!(
-                            "Split created {} but failed to open window: {}\n\nResume manually: jcode --resume {}",
-                            new_session_name, e, new_session_id,
+                            "Split created {} but failed to open window: {}\n\nResume manually: {}",
+                            new_session_name,
+                            e,
+                            jcode_core::relic::resume_command(&new_session_id.to_string()),
                         )));
                     }
                 }

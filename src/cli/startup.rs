@@ -535,7 +535,10 @@ fn report_main_error(error: &anyhow::Error) {
     if let Some(session_id) = terminal::get_current_session() {
         output::stderr_blank_line();
         output::stderr_info("\x1b[33mTo restore this session, run:\x1b[0m");
-        output::stderr_info(format!("  jcode --resume {}", session_id));
+        output::stderr_info(format!(
+            "  {}",
+            crate::relic::resume_command(&session_id.to_string())
+        ));
         output::stderr_blank_line();
     }
 }

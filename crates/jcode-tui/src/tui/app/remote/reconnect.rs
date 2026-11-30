@@ -142,7 +142,10 @@ pub(super) fn reconnect_status_message(app: &App, state: &RemoteRunState, detail
             .unwrap_or("pending");
         format!(" · SSH {host} · remote session {id}")
     } else if let Some(name) = &session_name {
-        format!(" · resume: jcode --resume {}", name)
+        format!(
+            " · resume: {}",
+            jcode_core::relic::resume_command(&name.to_string())
+        )
     } else {
         String::new()
     };
@@ -188,7 +191,10 @@ pub(super) fn reload_wait_status_message(
             .unwrap_or("pending");
         format!(" · SSH {host} · remote session {id}")
     } else if let Some(name) = &session_name {
-        format!(" · resume: jcode --resume {}", name)
+        format!(
+            " · resume: {}",
+            jcode_core::relic::resume_command(&name.to_string())
+        )
     } else {
         String::new()
     };

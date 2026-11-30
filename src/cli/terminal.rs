@@ -270,15 +270,18 @@ fn crash_resume_hint_lines(
     };
     let session_label = id::extract_session_name(id).unwrap_or(name.as_str());
 
+    // relic: the command is the one this session was started with
+    let resume = crate::relic::resume_command(&id.to_string());
+    let browse = format!("{} --resume", crate::relic::command());
     if crashed.len() == 1 {
         vec![
             format!(
-                "{yellow}💥 Session {bold}{session_label}{reset}{yellow} crashed. Resume with:{reset}  jcode --resume {id}"
+                "{yellow}💥 Session {bold}{session_label}{reset}{yellow} crashed. Resume with:{reset}  {resume}"
             ),
             // Always mention the picker. Showing only the ID form reads as
             // "write this down or lose the session", when bare
             // `jcode --resume` opens a searchable list (issue #690).
-            format!("{yellow}   Or browse all:{reset} jcode --resume"),
+            format!("{yellow}   Or browse all:{reset} {browse}"),
         ]
     } else {
         vec![
@@ -286,8 +289,8 @@ fn crash_resume_hint_lines(
                 "{yellow}💥 {} sessions crashed recently. Most recent: {bold}{session_label}{reset}",
                 crashed.len()
             ),
-            format!("{yellow}   Resume with:{reset}  jcode --resume {id}"),
-            format!("{yellow}   List all:{reset}     jcode --resume"),
+            format!("{yellow}   Resume with:{reset}  {resume}"),
+            format!("{yellow}   List all:{reset}     {browse}"),
         ]
     }
 }
@@ -556,7 +559,11 @@ fn write_session_resume_hint(mut writer: impl Write, session_id: &str) -> io::Re
     if let Some(command) = super::ssh::resume_hint(session_id) {
         writeln!(writer, "  {command}")?;
     } else {
-        writeln!(writer, "  jcode --resume {}", session_id)?;
+        writeln!(
+            writer,
+            "  {}",
+            crate::relic::resume_command(&session_id.to_string())
+        )?;
     }
     writeln!(writer)?;
     Ok(())
