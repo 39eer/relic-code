@@ -142,6 +142,64 @@ pub(crate) fn mark_superseded(entries: &mut [PickerEntry]) {
     }
 }
 
+/// The account a row is pinned to: ("claude-oauth", "me") for the method
+/// `claude-oauth@me`.
+fn pinned_account(api_method: &str) -> Option<(&str, &str)> {
+    let label = jcode_provider_core::oauth_account_label(api_method)?;
+    let (base, _) = api_method.trim().split_once("@")?;
+    Some((base, label))
+}
+
+/// One login, two rows: a provider with accounts lists every model once for
+/// "whichever account" and once for each account. With a single account both
+/// rows do the same thing, so the pinned one is left out, unless it is the
+/// row in use, a favourite or the saved default.
+pub(crate) fn drop_single_account_twins(entries: &mut Vec<PickerEntry>) {
+    let mut accounts: HashMap<String, Vec<String>> = HashMap::new();
+    let mut unpinned: Vec<(String, String)> = Vec::new();
+    for entry in entries.iter() {
+        if !matches!(entry.action, PickerAction::Model) {
+            continue;
+        }
+        let Some(route) = entry.active_option() else {
+            continue;
+        };
+        match pinned_account(&route.api_method) {
+            Some((base, label)) => {
+                let labels = accounts.entry(base.to_string()).or_default();
+                if !labels.iter().any(|known| known == label) {
+                    labels.push(label.to_string());
+                }
+            }
+            None => unpinned.push((
+                base_name(entry).to_string(),
+                route.api_method.trim().to_string(),
+            )),
+        }
+    }
+    entries.retain(|entry| {
+        if entry.is_current
+            || entry.is_favorite
+            || entry.is_default
+            || !matches!(entry.action, PickerAction::Model)
+        {
+            return true;
+        }
+        let Some((base, _)) = entry
+            .active_option()
+            .and_then(|route| pinned_account(&route.api_method))
+        else {
+            return true;
+        };
+        let single = accounts.get(base).is_some_and(|labels| labels.len() == 1);
+        let model = base_name(entry);
+        !(single
+            && unpinned
+                .iter()
+                .any(|(name, method)| name == model && method == base))
+    });
+}
+
 /// How a level is written on a row.
 pub(crate) fn level_label(level: &str) -> &str {
     if level == "medium" { "med" } else { level }
@@ -376,6 +434,50 @@ mod tests {
         picker.filter = "fable".to_string();
         assert!(!toggle_tab(&mut picker));
         set_older_tab(false);
+    }
+
+    #[test]
+    fn relic_one_account_shows_each_model_once() {
+        let names = |entries: &[PickerEntry]| -> Vec<String> {
+            entries
+                .iter()
+                .map(|entry| {
+                    let method = entry.active_option().map(|route| route.api_method.clone());
+                    format!("{} {}", entry.name, method.unwrap_or_default())
+                })
+                .collect()
+        };
+        let mut one = vec![
+            row("claude-fable-5-2", "claude-oauth", None, true),
+            row("claude-fable-5-2", "claude-oauth@me", None, true),
+            row("claude-opus-5-5", "claude-oauth@me", None, true),
+            row("gpt-6", "openai-oauth@me", None, true),
+        ];
+        // a pinned row that is a favourite stays
+        one.push(PickerEntry {
+            is_favorite: true,
+            ..row("claude-opus-5-5", "claude-oauth@me", None, true)
+        });
+        one.push(row("claude-opus-5-5", "claude-oauth", None, true));
+        drop_single_account_twins(&mut one);
+        assert_eq!(
+            names(&one),
+            [
+                "claude-fable-5-2 claude-oauth",
+                "gpt-6 openai-oauth@me",
+                "claude-opus-5-5 claude-oauth@me",
+                "claude-opus-5-5 claude-oauth",
+            ]
+        );
+
+        // two accounts: the pinned rows are how one is chosen, so they stay
+        let mut two = vec![
+            row("claude-fable-5-2", "claude-oauth", None, true),
+            row("claude-fable-5-2", "claude-oauth@me", None, true),
+            row("claude-fable-5-2", "claude-oauth@work", None, true),
+        ];
+        drop_single_account_twins(&mut two);
+        assert_eq!(two.len(), 3);
     }
 
     #[test]

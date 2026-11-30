@@ -1810,6 +1810,7 @@ impl App {
 
         // relic: versions that a newer one replaces go to the "older" tab
         crate::tui::relic_models::mark_superseded(&mut entries);
+        crate::tui::relic_models::drop_single_account_twins(&mut entries);
 
         // Precompute every sort key once. The comparator used to rebuild an
         // owned (model, provider, api_method) lookup key for both sides of

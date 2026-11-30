@@ -270,7 +270,7 @@ impl App {
         // (`onboarding_welcome_kind`) so it survives in remote mode.
         if had_imports {
             self.set_status_notice(
-                "Welcome to jcode: review detected logins (arrows/hl to move, Enter to choose)",
+                "Welcome to relic code: review detected logins (arrows/hl to move, Enter to choose)",
             );
         } else {
             self.set_status_notice(
@@ -1026,7 +1026,7 @@ impl App {
         let accent = crate::tui::color_support::rgb(186, 139, 255);
         vec![
             Line::from(vec![Span::styled(
-                "Welcome to jcode 🎉",
+                "Welcome to relic code",
                 Style::default().fg(accent).add_modifier(Modifier::BOLD),
             )]),
             Line::from(vec![Span::styled(
