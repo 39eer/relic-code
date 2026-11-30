@@ -104,6 +104,7 @@ pub const RUNTIME_ENV_VARS: &[&str] = &[
     "RELIC_SPLASH",
     "RELIC_NO_SETUP_HINTS",
     "RELIC_COMMAND",
+    "RELIC_OLDER_MODELS",
 ];
 
 /// Terminal/window-manager environment variables that identify *which*

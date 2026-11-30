@@ -1814,6 +1814,11 @@ impl App {
         // for the "older" tab.
         crate::tui::relic_models::drop_unusable_twins(&mut entries);
         crate::tui::relic_models::mark_superseded(&mut entries);
+        // and the user's own list of what is older adds to that
+        crate::tui::relic_models::mark_listed_older(
+            &mut entries,
+            &crate::tui::relic_models::older_rules_from_env(),
+        );
         crate::tui::relic_models::drop_single_account_twins(&mut entries);
         crate::tui::relic_models::fold_sibling_levels(&mut entries);
 

@@ -161,6 +161,92 @@ pub(crate) fn mark_superseded(entries: &mut [PickerEntry]) {
     }
 }
 
+/// One rule of the user's own "older" list. `gemini<4`: every gemini below
+/// version 4 is older. `grok=4.7`: of grok, only version 4.7 is not.
+#[derive(Debug, PartialEq)]
+struct OlderRule {
+    line: String,
+    only: bool,
+    version: Vec<u32>,
+}
+
+/// Rules are separated by commas or semicolons. One that does not read as
+/// `name<version` or `name=version` is skipped.
+fn parse_older_rules(text: &str) -> Vec<OlderRule> {
+    text.split(|c: char| c == ',' || c == ';')
+        .filter_map(|part| {
+            let part = part.trim().to_ascii_lowercase();
+            let at = part.find(|c: char| c == '<' || c == '=')?;
+            let line = part[..at].trim().to_string();
+            let version: Vec<u32> = part[at + 1..]
+                .trim()
+                .split('.')
+                .map(|number| number.trim().parse::<u32>())
+                .collect::<Result<_, _>>()
+                .ok()?;
+            if line.is_empty() || version.is_empty() {
+                return None;
+            }
+            Some(OlderRule {
+                line,
+                only: part.as_bytes()[at] == b'=',
+                version,
+            })
+        })
+        .collect()
+}
+
+/// Whether the rules send this model to the older tab. The line of a model
+/// is the first word of its name: `gemini`, `gpt`, `grok`.
+fn rule_says_older(rules: &[OlderRule], model: &str) -> bool {
+    let (family, version) = family_version(model);
+    let line = family
+        .split(|c: char| c == '-' || c == '[' || c == ':' || c == '@')
+        .next()
+        .unwrap_or("");
+    let mut has_only = false;
+    let mut kept = false;
+    for rule in rules.iter().filter(|rule| rule.line == line) {
+        if rule.only {
+            has_only = true;
+            kept |= version.starts_with(&rule.version);
+        } else if !version.is_empty() && version < rule.version {
+            return true;
+        }
+    }
+    has_only && !kept
+}
+
+/// The user's own list of what is older (`RELIC_OLDER_MODELS`), on top of
+/// the automatic rule. Release names change with every version (`gpt-5.6-luna`,
+/// `gpt-6-astra`), so no automatic rule can tell that one replaced the other.
+/// What runs on the user's own server is left alone here too.
+pub(crate) fn mark_listed_older(entries: &mut [PickerEntry], rules_text: &str) {
+    let rules = parse_older_rules(rules_text);
+    if rules.is_empty() {
+        return;
+    }
+    for entry in entries.iter_mut() {
+        if !matches!(entry.action, PickerAction::Model) {
+            continue;
+        }
+        if entry
+            .active_option()
+            .is_some_and(|route| is_own_server(&route.api_method))
+        {
+            continue;
+        }
+        if rule_says_older(&rules, base_name(entry)) {
+            entry.old = true;
+        }
+    }
+}
+
+/// The rules the launcher passed, or nothing.
+pub(crate) fn older_rules_from_env() -> String {
+    std::env::var("RELIC_OLDER_MODELS").unwrap_or_default()
+}
+
 /// A model row whose way in says no: no login for it, or not in the plan.
 /// Drawn with a cross in front.
 fn is_locked(entry: &PickerEntry) -> bool {
@@ -647,6 +733,53 @@ mod tests {
         apply_tab(&mut none);
         assert_eq!(none.filtered, [0, 1]);
         reset_tab();
+    }
+
+    #[test]
+    fn relic_the_users_own_list_says_what_is_older() {
+        let mut entries = vec![
+            row("gemini-3.8-flash", "https", Some("high"), true),
+            row("gemini-2.5-flash-thinking", "https", None, true),
+            row("gemini-4-neon", "https", None, true),
+            row("gpt-5.6-luna", "openai-oauth", None, true),
+            row("gpt-6-astra", "openai-oauth", None, true),
+            // no version in the name: a "below" rule has nothing to compare
+            row("gpt-oss-120b-medium", "https", None, true),
+            row("grok-4.7-high-fast", "grok-build", None, true),
+            row("grok-4.6", "grok-build", None, true),
+            row("grok-code-fast-1", "grok-build", None, true),
+            row("grok-build", "grok-build", None, true),
+            // a line no rule names
+            row("claude-opus-5-5", "claude-oauth", None, true),
+            // what runs on the user's own server is never older
+            row("gemini-3-local", "openai-compatible", None, true),
+        ];
+        mark_listed_older(
+            &mut entries,
+            " gemini<4, GPT < 6 ;grok=4.7, nonsense, =3, claude<",
+        );
+        let old: Vec<bool> = entries.iter().map(|entry| entry.old).collect();
+        assert_eq!(
+            old,
+            [
+                true, true, false, true, false, false, false, true, true, true, false, false
+            ]
+        );
+
+        // two versions of one line may stay
+        let mut two = vec![
+            row("grok-4.7", "grok-build", None, true),
+            row("grok-5", "grok-build", None, true),
+            row("grok-4.6", "grok-build", None, true),
+        ];
+        mark_listed_older(&mut two, "grok=4.7,grok=5");
+        let old: Vec<bool> = two.iter().map(|entry| entry.old).collect();
+        assert_eq!(old, [false, false, true]);
+
+        // no rules: nothing changes
+        let mut none = vec![row("gemini-3.8-flash", "https", None, true)];
+        mark_listed_older(&mut none, "");
+        assert!(!none[0].old);
     }
 
     #[test]
