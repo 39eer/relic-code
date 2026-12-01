@@ -63,7 +63,9 @@ pub mod permissions {
     pub use jcode_tui_permissions::*;
 }
 mod redraw_schedule;
+pub(crate) mod relic_mcp;
 pub(crate) mod relic_models;
+pub(crate) mod relic_mouse;
 pub(crate) mod relic_splash;
 #[allow(unused_imports)]
 pub(crate) use redraw_schedule::{
@@ -415,8 +417,9 @@ pub(crate) fn reapply_terminal_modes_to(
         writer.queue(EnableMouseCapture)?;
         // Crossterm toggles Win32 console mouse input on Windows, but ConPTY
         // hosts such as VS Code also need the VT tracking modes reasserted.
+        // relic: the same modes plus "do not turn the wheel into arrow keys".
         #[cfg(windows)]
-        writer.write_all(b"\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1015h\x1b[?1006h")?;
+        writer.write_all(relic_mouse::MODES_ON)?;
     }
     if keyboard_enhanced {
         reapply_keyboard_enhancement_to(writer, inside_tmux())?;

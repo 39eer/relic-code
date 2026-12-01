@@ -191,6 +191,8 @@ impl App {
     }
 
     pub(super) fn note_client_interaction(&mut self) {
+        // relic: keep the wheel scrolling the chat (see relic_mouse.rs)
+        crate::tui::relic_mouse::keep_modes();
         self.wake_idle_hibernation();
         // Every key/mouse/paste event routes through here, which makes this the
         // one place that reliably knows the user is actively driving the UI.
@@ -1719,6 +1721,14 @@ pub(super) fn handle_info_command(app: &mut App, trimmed: &str) -> bool {
             DisplayMessage::system(build_skills_report(app)).with_title("Skills"),
         );
         app.set_status_notice("Skills");
+        return true;
+    }
+
+    // relic: the mcp servers this session can use, for the person to read
+    if trimmed == "/mcp" {
+        let report = crate::tui::relic_mcp::report(&app.mcp_server_names);
+        app.push_display_message(DisplayMessage::system(report).with_title("MCP servers"));
+        app.set_status_notice("MCP servers");
         return true;
     }
 

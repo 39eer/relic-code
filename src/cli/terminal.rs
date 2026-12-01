@@ -20,9 +20,15 @@ const INHERITED_THEME_ENV: &str = "JCODE_TUI_INHERITED_THEME";
 // signal, wheel scrolling can accidentally browse prompt history instead of the
 // chat transcript even though crossterm reports mouse capture as enabled.
 #[cfg(any(windows, test))]
-const WINDOWS_VT_MOUSE_ENABLE: &[u8] = b"\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1015h\x1b[?1006h";
+//
+// relic: mode 1007 is that translation itself. It is switched off while the
+// screen is up, so a wheel step can never arrive as an arrow key, and back on
+// (the terminals' own default) when the screen is given back.
+const WINDOWS_VT_MOUSE_ENABLE: &[u8] =
+    b"\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1015h\x1b[?1006h\x1b[?1007l";
 #[cfg(any(windows, test))]
-const WINDOWS_VT_MOUSE_DISABLE: &[u8] = b"\x1b[?1006l\x1b[?1015l\x1b[?1003l\x1b[?1002l\x1b[?1000l";
+const WINDOWS_VT_MOUSE_DISABLE: &[u8] =
+    b"\x1b[?1006l\x1b[?1015l\x1b[?1003l\x1b[?1002l\x1b[?1000l\x1b[?1007h";
 
 #[cfg(windows)]
 fn sync_windows_vt_mouse_capture(enabled: bool) -> io::Result<()> {

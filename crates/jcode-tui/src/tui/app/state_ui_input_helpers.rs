@@ -158,6 +158,7 @@ const REGISTERED_COMMANDS: &[RegisteredCommand] = &[
         "/skills",
         "Show loaded skills and jcode-endorsed recommendations",
     ),
+    RegisteredCommand::public("/mcp", "Show mcp servers and their tools"),
     RegisteredCommand::public(
         "/id",
         "Show and copy server, client, and session ID info",
