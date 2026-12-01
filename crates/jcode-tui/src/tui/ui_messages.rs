@@ -83,7 +83,16 @@ fn render_single_line_system_notice(
     // readable. Markdown or a newline alone is not a reason to expand a notice.
     if matches!(
         msg.title.as_deref(),
-        Some("Skills" | "Context" | "Support" | "Cloud transfer" | "Todo completion" | "Rewind")
+        Some(
+            "Skills"
+                | "Context"
+                | "Support"
+                | "Cloud transfer"
+                | "Todo completion"
+                | "Rewind"
+                // relic: what /mcp prints
+                | "MCP servers"
+        )
     ) || msg.content.starts_with("Shell command · ")
         || msg.content.starts_with("Authentication Status:")
         || (msg.content.contains('\n') && msg.content.contains("/cancel"))
@@ -4523,3 +4532,16 @@ mod tests;
 #[cfg(test)]
 #[path = "ui_messages/kv_cache_footer_tests.rs"]
 mod kv_cache_footer_tests;
+
+#[cfg(test)]
+mod relic_report_tests {
+    use super::*;
+
+    // relic: /mcp is a report the person asked for, so it keeps its lines
+    #[test]
+    fn relic_mcp_report_is_not_squeezed_into_one_row() {
+        let report = DisplayMessage::system("- studio\n    tools: browse".to_string())
+            .with_title("MCP servers");
+        assert!(render_single_line_system_notice(&report, 80).is_none());
+    }
+}
