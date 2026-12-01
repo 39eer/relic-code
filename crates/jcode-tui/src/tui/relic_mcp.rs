@@ -84,13 +84,17 @@ pub(crate) fn render(servers: &[Server], home_file: &str) -> String {
             Some(count) => format!("connected · {count} tools"),
             None => "not connected".to_string(),
         };
-        lines.push(format!("{} · {state}", server.name));
+        // a list item with indented lines under it, the way /skills prints:
+        // plain lines after each other would be joined into one paragraph
+        lines.push(format!("- {} · {state}", server.name));
         if !server.start.is_empty() {
-            lines.push(format!("  starts with: {}", server.start));
+            lines.push(format!("    starts with: {}", server.start));
         }
         if !server.tools.is_empty() {
-            lines.push(format!("  tools: {}", server.tools.join(", ")));
+            lines.push(format!("    tools: {}", server.tools.join(", ")));
         }
+    }
+    if !servers.is_empty() {
         lines.push(String::new());
     }
     lines.push(format!(
@@ -175,10 +179,11 @@ mod tests {
             },
         ];
         let text = render(&servers, "home/mcp.json");
-        assert!(text.contains("studio · connected · 2 tools"), "{text}");
-        assert!(text.contains("  starts with: studio.exe mcp"), "{text}");
-        assert!(text.contains("  tools: browse, web_search"), "{text}");
-        assert!(text.contains("notes · not connected"), "{text}");
+        // each server is a list item with its details on indented lines
+        assert!(text.contains("- studio · connected · 2 tools\n"), "{text}");
+        assert!(text.contains("    starts with: studio.exe mcp\n"), "{text}");
+        assert!(text.contains("    tools: browse, web_search\n"), "{text}");
+        assert!(text.contains("- notes · not connected\n"), "{text}");
         assert!(text.contains("Servers come from home/mcp.json."), "{text}");
     }
 
